@@ -15,6 +15,11 @@ import java.util.UUID;
 @Service
 public class JwtService {
 
+    private static final String CLAIM_TOKEN_TYPE = "tokenType";
+    private static final String CLAIM_TOKEN_VERSION = "tv";
+    private static final String TYPE_ACCESS = "access";
+    private static final String TYPE_REFRESH = "refresh";
+
     private final SecretKey key;
     private final long accessExpirationMs;
     private final long refreshExpirationMs;
@@ -29,31 +34,39 @@ public class JwtService {
         this.refreshExpirationMs = refreshExpirationMs;
     }
 
-    // Генерация Access токена на 15 минут
     public String generateAccessToken(UUID userId, String email, String role) {
         Instant now = Instant.now();
         return Jwts.builder()
             .subject(userId.toString())
             .claim("email", email)
             .claim("role", role)
+            .claim(CLAIM_TOKEN_TYPE, TYPE_ACCESS)
             .issuedAt(Date.from(now))
             .expiration(Date.from(now.plusMillis(accessExpirationMs)))
             .signWith(key)
             .compact();
     }
 
-    // Генерация Refresh токена на 7 дней
-    public String generateRefreshToken(UUID userId) {
+    public String generateRefreshToken(UUID userId, long tokenVersion) {
         Instant now = Instant.now();
         return Jwts.builder()
             .subject(userId.toString())
+            .claim(CLAIM_TOKEN_TYPE, TYPE_REFRESH)
+            .claim(CLAIM_TOKEN_VERSION, tokenVersion)
             .issuedAt(Date.from(now))
             .expiration(Date.from(now.plusMillis(refreshExpirationMs)))
             .signWith(key)
             .compact();
     }
 
-    // Извлечение данных из токена с проверкой подписи
+    public String generateRefreshToken(UUID userId) {
+        return generateRefreshToken(userId, 0L);
+    }
+
+    public long getRefreshExpirationMs() {
+        return refreshExpirationMs;
+    }
+
     public Claims extractClaims(String token) {
         return Jwts.parser()
             .verifyWith(key)
@@ -69,5 +82,31 @@ public class JwtService {
         } catch (Exception e) {
             return false;
         }
+    }
+
+    public boolean isAccessTokenValid(String token) {
+        try {
+            Claims claims = extractClaims(token);
+            String tokenType = claims.get(CLAIM_TOKEN_TYPE, String.class);
+            String role = claims.get("role", String.class);
+            return TYPE_ACCESS.equals(tokenType) && role != null && !role.isBlank();
+        } catch (Exception e) {
+            return false;
+        }
+    }
+
+    public boolean isRefreshTokenValid(String token) {
+        try {
+            Claims claims = extractClaims(token);
+            String tokenType = claims.get(CLAIM_TOKEN_TYPE, String.class);
+            return TYPE_REFRESH.equals(tokenType);
+        } catch (Exception e) {
+            return false;
+        }
+    }
+
+    public long extractTokenVersion(Claims claims) {
+        Number version = claims.get(CLAIM_TOKEN_VERSION, Number.class);
+        return version != null ? version.longValue() : 0L;
     }
 }

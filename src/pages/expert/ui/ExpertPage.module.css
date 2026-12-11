@@ -1,0 +1,104 @@
+.page {
+  min-height: 100vh;
+  padding: calc(var(--header-height) + var(--header-offset) + 24px) clamp(16px, 4vw, 48px) 48px;
+  background: #050408;
+}
+.container { max-width: 1280px; margin: 0 auto; display: flex; flex-direction: column; gap: 18px; }
+.header { display: flex; justify-content: space-between; align-items: flex-end; gap: 16px; flex-wrap: wrap; }
+.header h1 { font-size: clamp(22px, 2.8vw, 30px); }
+.header p { margin-top: 6px; color: var(--color-text-muted); font-size: 13px; }
+.headerActions { display: flex; gap: 10px; }
+.kpiGrid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; }
+.kpiCard {
+  padding: 14px 16px; border: 1px solid #2b1f40; border-radius: 12px;
+  background: linear-gradient(145deg, rgba(20, 13, 33, .95), rgba(8, 6, 12, .98));
+  display: flex; flex-direction: column; gap: 5px;
+}
+.kpiCard span { display: inline-flex; align-items: center; gap: 6px; font-size: 11px; color: #a99bc2; }
+.kpiCard strong { font-size: 20px; font-weight: 800; color: #fff; }
+.kpiCard small { font-size: 11px; color: #8c80a2; }
+.backLink, .refreshBtn, .secondaryBtn, .smallBtn {
+  display: inline-flex; align-items: center; justify-content: center; gap: 6px; padding: 7px 12px; border-radius: 8px;
+  border: 1px solid #3c2a59; background: #100b19; color: #e2d7f6; font-size: 12px;
+}
+.primaryBtn {
+  display: inline-flex; align-items: center; justify-content: center; gap: 6px; padding: 9px 14px; border-radius: 8px;
+  border: 0; background: linear-gradient(110deg, #7c3aed, #5b21b6); color: #fff; font-size: 12px; font-weight: 600;
+}
+.tabs { display: flex; gap: 8px; flex-wrap: wrap; }
+.tab, .tabActive {
+  padding: 8px 14px; border-radius: 8px; border: 1px solid #2f2246; background: #0d0914; color: #b9aed0; font-size: 12px;
+}
+.tabActive { background: #6d28d9; border-color: #8b5cf6; color: #fff; font-weight: 600; }
+.splitLayout, .casesLayout { display: grid; grid-template-columns: minmax(290px, 1fr) minmax(350px, 1.4fr); gap: 16px; }
+.card {
+  display: flex; flex-direction: column; gap: 12px; padding: 18px;
+  border: 1px solid #2b1f40; border-radius: 14px; background: #0c0912;
+}
+.card h2 { display: flex; align-items: center; gap: 6px; font-size: 16px; }
+.card input, .card textarea, .card select, .statusBar select {
+  padding: 9px 11px; border: 1px solid #35254d; border-radius: 8px; background: #06040a; color: #fff; font: inherit; font-size: 12px;
+}
+.row2 { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+.subSection {
+  display: flex; flex-direction: column; gap: 8px; padding: 10px;
+  border: 1px solid #251a38; border-radius: 9px; background: #08060c;
+}
+.subSection b { font-size: 12px; color: #d5c7ee; }
+.subSection small { font-size: 11px; color: #9c91ae; }
+.statusBar { display: flex; align-items: center; gap: 10px; font-size: 12px; }
+.list { display: flex; flex-direction: column; gap: 8px; max-height: 620px; overflow-y: auto; }
+.listItem {
+  display: flex; justify-content: space-between; align-items: center; gap: 10px; padding: 10px 12px;
+  border: 1px solid #231934; border-radius: 10px; background: #100c18;
+}
+.listItem div { display: flex; flex-direction: column; gap: 3px; }
+.listItem b { font-size: 13px; }
+.listItem small { font-size: 11px; color: #9c91ae; }
+.detail { display: flex; flex-direction: column; gap: 14px; }
+.detailTop { display: flex; justify-content: space-between; align-items: flex-start; gap: 10px; flex-wrap: wrap; }
+.detailActions { display: flex; gap: 8px; }
+.attemptBox, .expertGuideBox {
+  padding: 12px; border: 1px solid #2e2245; border-radius: 10px; background: #08060c;
+  display: flex; flex-direction: column; gap: 8px;
+}
+.attemptBox h3, .expertGuideBox h3, .subForm h3, .chatBox h3 { font-size: 13px; color: #c4b5fd; }
+.answerText { font-size: 13px; white-space: pre-wrap; }
+.filesLine { font-size: 11px; color: #a79bc0; }
+.guideText { font-size: 12px; color: #d6cee6; }
+.guideMeta { display: flex; flex-wrap: wrap; gap: 12px; font-size: 11px; color: #b5a7cd; }
+.guideMeta span { display: inline-flex; align-items: center; gap: 4px; }
+.matRow { display: flex; flex-wrap: wrap; gap: 6px; }
+.matLink {
+  display: inline-flex; align-items: center; gap: 5px; padding: 5px 9px; border-radius: 7px;
+  border: 1px solid #3b2b59; font-size: 11px; color: #e2d8f4;
+}
+.calcBox { padding: 8px 10px; border-radius: 8px; background: rgba(109, 40, 217, .12); font-size: 12px; }
+.calcBox b { display: block; margin-bottom: 3px; color: #d8b4fe; font-size: 11px; }
+.criteriaGrid { display: flex; flex-direction: column; gap: 8px; }
+.criterionRow {
+  display: flex; justify-content: space-between; align-items: center; gap: 10px;
+  padding: 8px 10px; border: 1px solid #281d3d; border-radius: 8px; background: #09070e;
+}
+.criterionRow div:first-child { display: flex; flex-direction: column; gap: 2px; }
+.criterionRow b { font-size: 12px; }
+.criterionRow small { font-size: 10px; color: #9c91ae; }
+.criterionInput { display: flex; align-items: center; gap: 5px; font-size: 12px; }
+.criterionInput input { width: 64px; text-align: center; }
+.scoreField { display: flex; align-items: center; gap: 10px; font-size: 12px; }
+.scoreField input { width: 90px; }
+.subForm { display: flex; flex-direction: column; gap: 10px; padding-top: 10px; border-top: 1px solid #211733; }
+.chatBox { display: flex; flex-direction: column; gap: 6px; }
+.msgClient, .msgExpert { padding: 8px 10px; border-radius: 8px; font-size: 12px; }
+.msgClient { background: rgba(109, 40, 217, .2); }
+.msgExpert { background: rgba(16, 185, 129, .14); }
+.empty { color: #9388a6; font-size: 13px; }
+.loading, .error, .notice { padding: 10px 12px; border-radius: 8px; font-size: 12px; display: flex; align-items: center; gap: 8px; }
+.error { background: rgba(190,18,60,.15); border: 1px solid rgba(253,164,175,.3); color: #fda4af; }
+.notice { background: rgba(16,185,129,.15); border: 1px solid rgba(110,231,183,.3); color: #6ee7b7; }
+.spin { animation: spin 1s linear infinite; }
+@keyframes spin { to { transform: rotate(360deg); } }
+@media (max-width: 960px) {
+  .kpiGrid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .splitLayout, .casesLayout { grid-template-columns: 1fr; }
+}

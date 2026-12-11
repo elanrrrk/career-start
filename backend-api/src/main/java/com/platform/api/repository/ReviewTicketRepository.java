@@ -8,6 +8,8 @@ import org.springframework.data.jpa.repository.EntityGraph;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.stereotype.Repository;
 
+import java.util.Collection;
+import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 
@@ -18,6 +20,9 @@ public interface ReviewTicketRepository extends JpaRepository<ReviewTicket, UUID
     Optional<ReviewTicket> findByAttemptId(UUID attemptId);
 
     @EntityGraph(attributePaths = {"attempt", "attempt.targetCase", "attempt.user", "assignedExpert"})
+    List<ReviewTicket> findByAttemptIdIn(Collection<UUID> attemptIds);
+
+    @EntityGraph(attributePaths = {"attempt", "attempt.targetCase", "attempt.user", "assignedExpert"})
     Page<ReviewTicket> findByStatus(ExpertTicketStatus status, Pageable pageable);
 
     @EntityGraph(attributePaths = {"attempt", "attempt.targetCase", "attempt.user", "assignedExpert"})
@@ -25,6 +30,14 @@ public interface ReviewTicketRepository extends JpaRepository<ReviewTicket, UUID
 
     @EntityGraph(attributePaths = {"attempt", "attempt.targetCase", "attempt.user", "assignedExpert"})
     Page<ReviewTicket> findByAssignedExpertIdAndStatus(UUID expertId, ExpertTicketStatus status, Pageable pageable);
+
+    @EntityGraph(attributePaths = {"attempt", "attempt.targetCase", "attempt.user", "assignedExpert"})
+    Page<ReviewTicket> findByAssignedExpertIdAndStatusNot(UUID expertId, ExpertTicketStatus status, Pageable pageable);
+
+    @EntityGraph(attributePaths = {"attempt", "attempt.targetCase", "attempt.user", "assignedExpert"})
+    List<ReviewTicket> findAllByAssignedExpertId(UUID expertId);
+
+    long countByStatus(ExpertTicketStatus status);
 
     @Override
     @EntityGraph(attributePaths = {"attempt", "attempt.targetCase", "attempt.user", "assignedExpert"})

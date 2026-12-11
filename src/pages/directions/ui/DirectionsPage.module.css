@@ -1,0 +1,69 @@
+.page {
+  min-height: 100vh;
+  padding: calc(var(--header-height) + var(--header-offset) + 28px) clamp(16px, 4vw, 48px) 48px;
+  background: radial-gradient(ellipse at 70% 0%, rgba(109, 40, 217, .22), transparent 50%), #050408;
+}
+.container { max-width: 1200px; margin: 0 auto; display: flex; flex-direction: column; gap: 20px; }
+.header { display: flex; justify-content: space-between; align-items: flex-end; gap: 16px; flex-wrap: wrap; }
+.kicker { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; color: #c4b5fd; margin-bottom: 6px; }
+.header h1 { font-size: clamp(24px, 3vw, 34px); }
+.header p { margin-top: 6px; color: var(--color-text-muted); font-size: 14px; max-width: 650px; }
+.allCasesBtn {
+  display: inline-flex; align-items: center; gap: 6px; padding: 9px 15px; border-radius: 9px;
+  background: linear-gradient(110deg, #7c3aed, #5b21b6); color: #fff; font-size: 12px; font-weight: 600;
+}
+.roadmapTabs { display: flex; flex-wrap: wrap; gap: 8px; }
+.tab, .tabActive {
+  padding: 9px 16px; border-radius: 10px; border: 1px solid #302148; background: #0e0a16; color: #bfb4d2; font-size: 13px;
+}
+.tabActive { background: #6d28d9; border-color: #8b5cf6; color: #fff; font-weight: 600; }
+.summaryBox {
+  padding: 18px 20px; border: 1px solid #2b1f40; border-radius: 14px; background: rgba(16, 11, 26, .85);
+}
+.summaryBox h2 { font-size: 19px; }
+.summaryBox p { margin-top: 6px; font-size: 13px; color: var(--color-text-muted); }
+.topicBanner {
+  display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap;
+  padding: 14px 18px; border: 1px solid #5b21b6; border-radius: 12px; background: rgba(109, 40, 217, .16);
+}
+.topicBanner b { font-size: 13px; color: #f3ecff; }
+.topicBanner p { margin-top: 3px; font-size: 12px; color: #cbbfe0; }
+.bannerLink {
+  display: inline-flex; align-items: center; gap: 6px; padding: 8px 12px; border-radius: 8px;
+  background: #7c3aed; color: #fff; font-size: 12px; font-weight: 600;
+}
+.levelsGrid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px; }
+.levelCard {
+  display: flex; flex-direction: column; gap: 14px; padding: 18px;
+  border: 1px solid #2b1f40; border-radius: 14px; background: linear-gradient(155deg, #120c1d, #08060c);
+}
+.levelHead { display: flex; justify-content: space-between; align-items: center; gap: 8px; flex-wrap: wrap; }
+.diffBadge { padding: 4px 10px; border-radius: 999px; font-size: 11px; font-weight: 700; }
+.diff_EASY { background: rgba(16, 185, 129, .16); color: #6ee7b7; border: 1px solid rgba(16, 185, 129, .35); }
+.diff_MEDIUM { background: rgba(245, 158, 11, .16); color: #fcd34d; border: 1px solid rgba(245, 158, 11, .35); }
+.diff_HARD { background: rgba(244, 63, 94, .16); color: #fda4af; border: 1px solid rgba(244, 63, 94, .35); }
+.timeTag { display: inline-flex; align-items: center; gap: 5px; font-size: 11px; color: #b5a9ca; }
+.formatLine { display: flex; align-items: center; gap: 6px; font-size: 12px; color: #d7cce9; }
+.block h3 { font-size: 12px; color: #a799c0; margin-bottom: 8px; font-weight: 600; }
+.skills { display: flex; flex-wrap: wrap; gap: 6px; }
+.skillChip {
+  padding: 5px 9px; border-radius: 7px; border: 1px solid #442c6b; background: rgba(124, 58, 237, .12);
+  color: #dfd4f6; font-size: 11px; text-align: left;
+}
+.skillChip:hover { background: rgba(124, 58, 237, .3); border-color: #8b5cf6; }
+.topics { list-style: none; padding: 0; display: flex; flex-direction: column; gap: 6px; }
+.topicBtn {
+  width: 100%; display: flex; align-items: flex-start; gap: 7px; padding: 7px 9px; border-radius: 8px;
+  border: 1px solid #241a35; background: rgba(255, 255, 255, .02); color: #cfc4e0; font-size: 12px; text-align: left;
+}
+.topicBtn svg { flex-shrink: 0; margin-top: 2px; color: #a56af2; }
+.topicBtn:hover { border-color: #5b3891; background: rgba(124, 58, 237, .12); color: #fff; }
+.levelAction {
+  margin-top: auto; display: inline-flex; align-items: center; justify-content: center; gap: 6px;
+  padding: 9px 12px; border-radius: 9px; border: 1px solid #58318b; background: rgba(109, 40, 217, .2);
+  color: #eee6ff; font-size: 12px; font-weight: 600;
+}
+.levelAction:hover { background: rgba(109, 40, 217, .4); }
+@media (max-width: 960px) {
+  .levelsGrid { grid-template-columns: 1fr; }
+}

@@ -1,1 +1,1 @@
-export { api, ApiError, setAccessTokenGetter } from "./client";
+export { api, ApiError, refreshSession, setAccessTokenGetter, setSessionHandlers } from "./client";

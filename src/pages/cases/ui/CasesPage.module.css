@@ -1,0 +1,61 @@
+.page {
+  min-height: 100vh;
+  padding: calc(var(--header-height) + var(--header-offset) + 28px) clamp(16px, 4vw, 48px) 48px;
+  background: radial-gradient(ellipse at 20% 0%, rgba(109, 40, 217, .22), transparent 50%), #050408;
+}
+.container { max-width: 1200px; margin: 0 auto; }
+.header { display: flex; justify-content: space-between; align-items: flex-end; gap: 16px; flex-wrap: wrap; margin-bottom: 24px; }
+.header h1 { font-size: clamp(24px, 3vw, 34px); }
+.header p { margin-top: 6px; color: var(--color-text-muted); font-size: 14px; }
+.headerLinks { display: flex; gap: 8px; flex-wrap: wrap; }
+.backLink { padding: 8px 14px; border: 1px solid #4c2d80; border-radius: 8px; font-size: 12px; color: #dcd0f5; }
+.backLink:hover { background: rgba(124, 58, 237, .2); }
+.controls { display: flex; flex-direction: column; gap: 14px; margin-bottom: 24px; }
+.filterRow { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; }
+.searchBox {
+  display: flex; align-items: center; gap: 10px; flex: 1; min-width: 240px; max-width: 420px; padding: 0 14px;
+  height: 42px; border: 1px solid #35254d; border-radius: 10px; background: #0d0a14;
+}
+.searchBox input { flex: 1; border: 0; background: none; outline: none; font-size: 13px; }
+.selectBox {
+  height: 42px; padding: 0 12px; border: 1px solid #35254d; border-radius: 10px;
+  background: #0d0a14; color: #e2d8f4; font-size: 12px; outline: none;
+}
+.categories { display: flex; flex-wrap: wrap; gap: 8px; }
+.catBtn, .catActive {
+  padding: 6px 12px; border-radius: 999px; border: 1px solid #302148; background: #0d0a14; font-size: 12px; color: #bcb2cc;
+}
+.catActive { background: #6d28d9; border-color: #8b5cf6; color: #fff; }
+.grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(330px, 1fr)); gap: 16px; }
+.card {
+  display: flex; flex-direction: column; gap: 12px; padding: 18px; border: 1px solid #2a1e3e;
+  border-radius: 14px; background: linear-gradient(155deg, rgba(19, 13, 31, .95), rgba(8, 7, 12, .98));
+}
+.cardTop { display: flex; justify-content: space-between; align-items: center; gap: 8px; flex-wrap: wrap; }
+.badgesRight { display: flex; gap: 6px; align-items: center; }
+.category { font-size: 11px; color: #c4b5fd; background: rgba(139, 92, 246, .16); padding: 3px 9px; border-radius: 999px; }
+.diffBadge { font-size: 10px; font-weight: 700; padding: 2px 8px; border-radius: 999px; }
+.diff_EASY { background: rgba(16, 185, 129, .16); color: #6ee7b7; border: 1px solid rgba(16, 185, 129, .35); }
+.diff_MEDIUM { background: rgba(245, 158, 11, .16); color: #fcd34d; border: 1px solid rgba(245, 158, 11, .35); }
+.diff_HARD { background: rgba(244, 63, 94, .16); color: #fda4af; border: 1px solid rgba(244, 63, 94, .35); }
+.draft { font-size: 10px; color: #fcd34d; border: 1px solid rgba(245, 158, 11, .35); padding: 2px 7px; border-radius: 999px; }
+.card h2 { font-size: 17px; line-height: 1.35; }
+.desc { font-size: 13px; color: var(--color-text-muted); line-height: 1.5; flex: 1; }
+.specs { display: flex; flex-wrap: wrap; gap: 10px; font-size: 11px; color: #cbbfe0; }
+.specs span { display: inline-flex; align-items: center; gap: 4px; }
+.tags { display: flex; flex-wrap: wrap; gap: 6px; }
+.tags span { font-size: 10px; padding: 3px 8px; border-radius: 6px; border: 1px solid #35264e; color: #b7a9cc; }
+.cardFooter { display: flex; justify-content: space-between; align-items: center; gap: 10px; padding-top: 10px; border-top: 1px solid #201630; }
+.time { font-size: 11px; color: #9c92ad; }
+.startBtn, .continueBtn {
+  display: inline-flex; align-items: center; gap: 6px; padding: 8px 13px; border-radius: 8px; font-size: 12px; font-weight: 600;
+}
+.startBtn { border: 0; background: linear-gradient(110deg, #7c3aed, #5b21b6); color: #fff; }
+.startBtn:disabled { opacity: .55; cursor: default; }
+.continueBtn { border: 1px solid #4c2d80; background: rgba(109, 40, 217, .2); color: #e9dfff; }
+.authorNote { font-size: 11px; color: #9a8fb0; }
+.loading, .error, .empty { padding: 14px; border-radius: 10px; font-size: 13px; display: flex; align-items: center; gap: 8px; }
+.loading, .empty { background: rgba(255, 255, 255, .04); color: #bfb6ce; }
+.error { background: rgba(190, 18, 60, .14); border: 1px solid rgba(253, 164, 175, .3); color: #fda4af; margin-bottom: 16px; }
+.spin { animation: spin 1s linear infinite; }
+@keyframes spin { to { transform: rotate(360deg); } }

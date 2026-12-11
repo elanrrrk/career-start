@@ -7,17 +7,17 @@ import { selectIsAuthorized, useSessionStore } from "@/entities/session";
 import s from "./Header.module.css";
 
 const NAV_ITEMS = [
-  { label: "О нас", to: ROUTES.about },
-  { label: "Блог", to: ROUTES.blog },
+  { label: "Главная", to: ROUTES.home },
   { label: "Направления", to: ROUTES.directions },
+  { label: "Кейсы", to: ROUTES.cases },
   { label: "Партнеры", to: ROUTES.partners },
 ];
 
 const linkClass = ({ isActive }) => cn(s.link, isActive && s.active);
 
-/** theme: "dark" — тёмная плашка и белый текст, "light" — светлая плашка и чёрный текст */
 export function Header({ theme = "dark" }) {
   const isAuthorized = useSessionStore(selectIsAuthorized);
+  const user = useSessionStore((state) => state.user);
 
   return (
     <header className={cn(s.header, theme === "light" && s.light)}>
@@ -34,6 +34,16 @@ export function Header({ theme = "dark" }) {
           </ul>
 
           <div className={s.right}>
+            {(user?.role === "EXPERT" || user?.role === "ADMIN") && (
+              <NavLink to={ROUTES.expert} className={linkClass}>
+                Эксперту
+              </NavLink>
+            )}
+            {user?.role === "ADMIN" && (
+              <NavLink to={ROUTES.admin} className={linkClass}>
+                Админ
+              </NavLink>
+            )}
             <NavLink to={ROUTES.companies} className={linkClass}>
               Компаниям
             </NavLink>

@@ -20,12 +20,12 @@ import java.util.concurrent.atomic.AtomicInteger;
 @Order(Ordered.HIGHEST_PRECEDENCE)
 public class RateLimitingFilter extends OncePerRequestFilter {
 
-    // Ограничение: максимум 10 попыток авторизации в минуту с одного IP адреса
     private static final int MAX_REQUESTS_PER_MINUTE = 10;
     private static final long ONE_MINUTE_MILLIS = 60_000L;
+    private static final int CLEANUP_THRESHOLD = 1000;
 
     private static class ClientRequestInfo {
-        long windowStart;
+        final long windowStart;
         final AtomicInteger count;
 
         ClientRequestInfo(long windowStart) {
@@ -35,6 +35,7 @@ public class RateLimitingFilter extends OncePerRequestFilter {
     }
 
     private final Map<String, ClientRequestInfo> ipRequests = new ConcurrentHashMap<>();
+    private final AtomicInteger totalChecks = new AtomicInteger(0);
 
     @Override
     protected void doFilterInternal(
@@ -46,8 +47,13 @@ public class RateLimitingFilter extends OncePerRequestFilter {
         String path = request.getRequestURI();
 
         if (path.startsWith("/api/v1/auth/")) {
-            String clientIp = getClientIp(request);
             long currentTime = System.currentTimeMillis();
+
+            if (totalChecks.incrementAndGet() % CLEANUP_THRESHOLD == 0 || ipRequests.size() > CLEANUP_THRESHOLD) {
+                ipRequests.entrySet().removeIf(entry -> (currentTime - entry.getValue().windowStart) > ONE_MINUTE_MILLIS);
+            }
+
+            String clientIp = getClientIp(request);
 
             ClientRequestInfo info = ipRequests.compute(clientIp, (ip, currentInfo) -> {
                 if (currentInfo == null || (currentTime - currentInfo.windowStart) > ONE_MINUTE_MILLIS) {
@@ -59,7 +65,7 @@ public class RateLimitingFilter extends OncePerRequestFilter {
             });
 
             if (info.count.get() > MAX_REQUESTS_PER_MINUTE) {
-                response.setStatus(HttpStatus.TOO_MANY_REQUESTS.value()); // HTTP 429
+                response.setStatus(HttpStatus.TOO_MANY_REQUESTS.value());
                 response.setContentType(MediaType.APPLICATION_JSON_VALUE);
                 response.setCharacterEncoding("UTF-8");
                 response.getWriter().write("""

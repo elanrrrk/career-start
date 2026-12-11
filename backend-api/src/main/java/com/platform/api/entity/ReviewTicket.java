@@ -1,6 +1,7 @@
 package com.platform.api.entity;
 
 import jakarta.persistence.*;
+import java.math.BigDecimal;
 import java.time.Instant;
 import java.util.UUID;
 
@@ -26,6 +27,12 @@ public class ReviewTicket {
 
     @Column(columnDefinition = "TEXT")
     private String expertFeedback;
+
+    @Column(columnDefinition = "TEXT")
+    private String criteriaScoresJson;
+
+    @Column(precision = 12, scale = 2)
+    private BigDecimal expertEarnings;
 
     @Column(nullable = false)
     private int questionsCount = 0;
@@ -68,6 +75,12 @@ public class ReviewTicket {
 
     public String getExpertFeedback() { return expertFeedback; }
     public void setExpertFeedback(String expertFeedback) { this.expertFeedback = expertFeedback; }
+
+    public String getCriteriaScoresJson() { return criteriaScoresJson; }
+    public void setCriteriaScoresJson(String criteriaScoresJson) { this.criteriaScoresJson = criteriaScoresJson; }
+
+    public BigDecimal getExpertEarnings() { return expertEarnings; }
+    public void setExpertEarnings(BigDecimal expertEarnings) { this.expertEarnings = expertEarnings; }
 
     public int getQuestionsCount() { return questionsCount; }
     public void setQuestionsCount(int questionsCount) { this.questionsCount = questionsCount; }

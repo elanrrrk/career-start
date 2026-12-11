@@ -14,7 +14,7 @@ export function LoginPage() {
       social={<OAuthButtons action="Войти" />}
       footer={<Link to={ROUTES.register}>Зарегистрироваться</Link>}
     >
-      <LoginForm onSuccess={() => navigate(ROUTES.home)} />
+      <LoginForm onSuccess={() => navigate(ROUTES.profile)} />
     </AuthPanel>
   );
 }

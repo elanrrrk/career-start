@@ -36,12 +36,11 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
 
         String token = authHeader.substring(7);
 
-        if (jwtService.isTokenValid(token)) {
+        if (jwtService.isAccessTokenValid(token)) {
             Claims claims = jwtService.extractClaims(token);
             String userId = claims.getSubject();
             String role = claims.get("role", String.class);
 
-            // Регистрация роли с обязательным системным префиксом ROLE_
             UsernamePasswordAuthenticationToken authentication = new UsernamePasswordAuthenticationToken(
                 userId,
                 null,

@@ -8,21 +8,63 @@ export class ApiError extends Error {
   }
 }
 
-// shared не знает про сессию (это слой entities), поэтому токен
-// передаётся снаружи: см. app/App.jsx
 let getAccessToken = () => null;
+let onSessionRefreshed = () => {};
+let onSessionCleared = () => {};
+let refreshPromise = null;
+
 export const setAccessTokenGetter = (getter) => {
   getAccessToken = getter;
 };
 
-async function request(path, { method = "GET", body, headers, ...rest } = {}) {
+export const setSessionHandlers = ({ onRefresh, onClear }) => {
+  onSessionRefreshed = onRefresh ?? (() => {});
+  onSessionCleared = onClear ?? (() => {});
+};
+
+export async function refreshSession() {
+  if (refreshPromise) {
+    return refreshPromise;
+  }
+
+  refreshPromise = (async () => {
+    try {
+      const response = await fetch(`${API_URL}/auth/refresh`, {
+        method: "POST",
+        credentials: "include",
+        headers: { "Content-Type": "application/json" },
+      });
+
+      const data = await response.json().catch(() => null);
+      if (!response.ok || !data?.accessToken) {
+        onSessionCleared();
+        return null;
+      }
+
+      onSessionRefreshed({
+        user: data.user,
+        accessToken: data.accessToken,
+      });
+      return data;
+    } catch {
+      onSessionCleared();
+      return null;
+    } finally {
+      refreshPromise = null;
+    }
+  })();
+
+  return refreshPromise;
+}
+
+async function request(path, { method = "GET", body, headers, _retried = false, ...rest } = {}) {
   const token = getAccessToken();
   let response;
 
   try {
     response = await fetch(`${API_URL}${path}`, {
       method,
-      credentials: "include", // для refresh-токена в httpOnly cookie
+      credentials: "include",
       headers: {
         ...(body !== undefined && { "Content-Type": "application/json" }),
         ...(token && { Authorization: `Bearer ${token}` }),
@@ -35,11 +77,27 @@ async function request(path, { method = "GET", body, headers, ...rest } = {}) {
     throw new ApiError("Не удалось связаться с сервером. Проверьте подключение к интернету.", 0);
   }
 
+  const isAuthEndpoint =
+    path.startsWith("/auth/login") ||
+    path.startsWith("/auth/register") ||
+    path.startsWith("/auth/refresh") ||
+    path.startsWith("/auth/logout");
+
+  if (response.status === 401 && !isAuthEndpoint && !_retried) {
+    const refreshed = await refreshSession();
+    if (refreshed?.accessToken) {
+      return request(path, { method, body, headers, _retried: true, ...rest });
+    }
+  }
+
   const data = await response.json().catch(() => null);
 
   if (!response.ok) {
-    // TODO: при 401 попробовать обновить токен через /auth/refresh
-    throw new ApiError(data?.message ?? "Что-то пошло не так. Попробуйте ещё раз.", response.status, data);
+    const baseMessage = data?.message ?? "Что-то пошло не так. Попробуйте еще раз.";
+    const detail = Array.isArray(data?.details) && data.details[0] && data.details[0] !== baseMessage
+      ? ` (${data.details[0]})`
+      : "";
+    throw new ApiError(`${baseMessage}${detail}`, response.status, data);
   }
 
   return data;

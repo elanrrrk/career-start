@@ -64,10 +64,8 @@ public class SecurityConfig {
                     "/swagger-ui/**",
                     "/api/v1/api-docs/**"
                 ).permitAll()
-                // Публичный просмотр кейсов и справочников разрешен только через GET
                 .requestMatchers(HttpMethod.GET, "/api/v1/cases", "/api/v1/cases/**").permitAll()
                 .requestMatchers(HttpMethod.GET, "/api/v1/references/**").permitAll()
-                // Все изменения кейсов, попытки, профиль и админка строго требуют авторизации
                 .anyRequest().authenticated()
             )
             .addFilterBefore(jwtFilter, UsernamePasswordAuthenticationFilter.class);
@@ -78,7 +76,11 @@ public class SecurityConfig {
     @Bean
     public CorsConfigurationSource corsConfigurationSource() {
         CorsConfiguration config = new CorsConfiguration();
-        config.setAllowedOriginPatterns(List.of("http://localhost:3000", "http://localhost:5173"));
+        config.setAllowedOriginPatterns(List.of(
+            "http://localhost:3000",
+            "http://localhost:5173",
+            "http://127.0.0.1:5173"
+        ));
         config.setAllowedMethods(List.of("GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"));
         config.setAllowedHeaders(List.of("Authorization", "Content-Type", "Idempotency-Key", "If-None-Match"));
         config.setExposedHeaders(List.of("ETag", "Location"));
