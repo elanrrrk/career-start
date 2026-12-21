@@ -135,8 +135,15 @@ export function AttemptPage() {
   }, [accessToken, id]);
 
   useEffect(() => {
-    loadAttemptWorkspace();
-  }, [loadAttemptWorkspace]);
+    if (!accessToken || !id) return;
+    let active = true;
+    Promise.resolve().then(() => {
+      if (active) loadAttemptWorkspace();
+    });
+    return () => {
+      active = false;
+    };
+  }, [accessToken, id, loadAttemptWorkspace]);
 
   const handleFileUpload = async (e) => {
     const file = e.target.files?.[0];

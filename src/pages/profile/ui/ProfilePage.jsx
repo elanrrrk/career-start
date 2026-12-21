@@ -144,44 +144,50 @@ export function ProfilePage() {
   const currentProfile = profile ?? user;
 
   useEffect(() => {
-    setDetails(readDetails(currentProfile?.id));
-  }, [currentProfile?.id]);
-
-  useEffect(() => {
     if (!accessToken) return;
     let active = true;
-    setLoading(true);
-    setError("");
 
-    Promise.allSettled([getMyProfile(), getMyStats(), getMyAttempts(1, 50)])
-      .then(([meRes, statsRes, attemptsRes]) => {
-        if (!active) return;
-        const errors = [];
+    Promise.resolve().then(() => {
+      if (!active) return;
+      setLoading(true);
+      setError("");
 
-        if (meRes.status === "fulfilled") {
-          setProfile(meRes.value);
-          updateUser(meRes.value);
-        } else {
-          errors.push(`Профиль (/me): ${meRes.reason?.message || "ошибка"}`);
-        }
+      Promise.allSettled([getMyProfile(), getMyStats(), getMyAttempts(1, 50)])
+        .then(([meRes, statsRes, attemptsRes]) => {
+          if (!active) return;
+          const errors = [];
 
-        if (statsRes.status === "fulfilled") {
-          setStats(statsRes.value);
-        } else {
-          errors.push(`Статистика (/me/stats): ${statsRes.reason?.message || "ошибка"}`);
-        }
+          if (meRes.status === "fulfilled") {
+            const prevUid = useSessionStore.getState().user?.id;
+            setProfile(meRes.value);
+            updateUser(meRes.value);
+            if (meRes.value?.id && meRes.value.id !== prevUid) {
+              setDetails(readDetails(meRes.value.id));
+            }
+          } else {
+            errors.push(`Профиль (/me): ${meRes.reason?.message || "ошибка"}`);
+          }
 
-        if (attemptsRes.status === "fulfilled") {
-          setAttempts(attemptsRes.value?.items ?? []);
-        } else {
-          errors.push(`Попытки (/attempts): ${attemptsRes.reason?.message || "ошибка"}`);
-        }
+          if (statsRes.status === "fulfilled") {
+            setStats(statsRes.value);
+          } else {
+            errors.push(`Статистика (/me/stats): ${statsRes.reason?.message || "ошибка"}`);
+          }
 
-        if (errors.length > 0) {
-          setError(errors.join(" | "));
-        }
-      })
-      .finally(() => active && setLoading(false));
+          if (attemptsRes.status === "fulfilled") {
+            setAttempts(attemptsRes.value?.items ?? []);
+          } else {
+            errors.push(`Попытки (/attempts): ${attemptsRes.reason?.message || "ошибка"}`);
+          }
+
+          if (errors.length > 0) {
+            setError(errors.join(" | "));
+          }
+        })
+        .finally(() => {
+          if (active) setLoading(false);
+        });
+    });
 
     return () => {
       active = false;

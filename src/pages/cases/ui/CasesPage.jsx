@@ -47,45 +47,51 @@ export function CasesPage() {
 
   useEffect(() => {
     let active = true;
-    setLoading(true);
-    setError("");
 
-    const params = new URLSearchParams({ page: "1", limit: "50" });
-    if (search.trim()) params.set("q", search.trim());
-    if (selectedDifficulty !== "ALL") params.set("difficulty", selectedDifficulty);
-    if (selectedFormat !== "ALL") params.set("answerFormat", selectedFormat);
+    Promise.resolve().then(() => {
+      if (!active) return;
+      setLoading(true);
+      setError("");
 
-    const requests = [
-      api.get(`/cases?${params.toString()}`),
-      api.get("/references/categories").catch(() => []),
-      accessToken ? api.get("/attempts?page=1&limit=100").catch(() => ({ items: [] })) : Promise.resolve({ items: [] }),
-    ];
+      const params = new URLSearchParams({ page: "1", limit: "50" });
+      if (search.trim()) params.set("q", search.trim());
+      if (selectedDifficulty !== "ALL") params.set("difficulty", selectedDifficulty);
+      if (selectedFormat !== "ALL") params.set("answerFormat", selectedFormat);
 
-    Promise.all(requests)
-      .then(([casesPage, cats, attemptsPage]) => {
-        if (!active) return;
-        const loadedCases = casesPage?.items ?? [];
-        setCases(loadedCases);
-        const mergedCats = Array.from(
-          new Set([
-            ...(Array.isArray(cats) ? cats : []),
-            ...loadedCases.map((c) => c.category).filter(Boolean),
-          ])
-        );
-        setCategories(mergedCats);
+      const requests = [
+        api.get(`/cases?${params.toString()}`),
+        api.get("/references/categories").catch(() => []),
+        accessToken ? api.get("/attempts?page=1&limit=100").catch(() => ({ items: [] })) : Promise.resolve({ items: [] }),
+      ];
 
-        const map = {};
-        for (const attempt of attemptsPage?.items ?? []) {
-          if (!map[attempt.caseId]) {
-            map[attempt.caseId] = attempt;
+      Promise.all(requests)
+        .then(([casesPage, cats, attemptsPage]) => {
+          if (!active) return;
+          const loadedCases = casesPage?.items ?? [];
+          setCases(loadedCases);
+          const mergedCats = Array.from(
+            new Set([
+              ...(Array.isArray(cats) ? cats : []),
+              ...loadedCases.map((c) => c.category).filter(Boolean),
+            ])
+          );
+          setCategories(mergedCats);
+
+          const map = {};
+          for (const attempt of attemptsPage?.items ?? []) {
+            if (!map[attempt.caseId]) {
+              map[attempt.caseId] = attempt;
+            }
           }
-        }
-        setAttemptsByCase(map);
-      })
-      .catch((err) => {
-        if (active) setError(err.message || "Не удалось загрузить каталог кейсов");
-      })
-      .finally(() => active && setLoading(false));
+          setAttemptsByCase(map);
+        })
+        .catch((err) => {
+          if (active) setError(err.message || "Не удалось загрузить каталог кейсов");
+        })
+        .finally(() => {
+          if (active) setLoading(false);
+        });
+    });
 
     return () => {
       active = false;

@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { Link, useParams } from "react-router";
 import { ArrowRight, CheckCircle2, Clock, Compass, Layers } from "lucide-react";
 import { ROUTES } from "@/shared/config/routes";
@@ -133,15 +133,17 @@ const ROADMAPS = [
 
 export function DirectionsPage() {
   const { slug } = useParams();
-  const [selectedSlug, setSelectedSlug] = useState(slug || ROADMAPS[0].slug);
-  const [selectedTopic, setSelectedTopic] = useState(null);
+  return <DirectionsPageContent key={slug || "all"} routeSlug={slug} />;
+}
 
-  useEffect(() => {
-    if (slug && ROADMAPS.some((r) => r.slug === slug)) {
-      setSelectedSlug(slug);
-      setSelectedTopic(null);
-    }
-  }, [slug]);
+function DirectionsPageContent({ routeSlug }) {
+  const initialSlug =
+    routeSlug && ROADMAPS.some((r) => r.slug === routeSlug)
+      ? routeSlug
+      : ROADMAPS[0].slug;
+
+  const [selectedSlug, setSelectedSlug] = useState(initialSlug);
+  const [selectedTopic, setSelectedTopic] = useState(null);
 
   const activeRoadmap = ROADMAPS.find((r) => r.slug === selectedSlug) || ROADMAPS[0];
 

@@ -137,8 +137,15 @@ export function ExpertPage() {
   }, [accessToken, isStaff, queueStatus]);
 
   useEffect(() => {
-    loadWorkspace();
-  }, [loadWorkspace]);
+    if (!accessToken || !isStaff) return;
+    let active = true;
+    Promise.resolve().then(() => {
+      if (active) loadWorkspace();
+    });
+    return () => {
+      active = false;
+    };
+  }, [accessToken, isStaff, loadWorkspace]);
 
   const handleOpenStoredFile = async (keyOrUrl) => {
     if (!keyOrUrl) return;

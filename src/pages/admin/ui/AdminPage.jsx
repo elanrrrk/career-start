@@ -45,8 +45,15 @@ export function AdminPage() {
   }, [accessToken, isAdmin]);
 
   useEffect(() => {
-    loadAdminData();
-  }, [loadAdminData]);
+    if (!accessToken || !isAdmin) return;
+    let active = true;
+    Promise.resolve().then(() => {
+      if (active) loadAdminData();
+    });
+    return () => {
+      active = false;
+    };
+  }, [accessToken, isAdmin, loadAdminData]);
 
   const handleRoleChange = async (userId, role) => {
     setError("");
