@@ -10,6 +10,7 @@ import com.platform.api.service.UserActivityService;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
@@ -38,8 +39,7 @@ import java.util.stream.Stream;
 @RequestMapping("/api/v1")
 public class AttemptController {
 
-    private static final boolean USE_INFINITE_DEADLINES = true;
-    private static final long INFINITE_DEADLINE_DAYS = 3650;
+    private static final long INFINITE_DEADLINE_DAYS = 3650L;
 
     private final AttemptRepository attemptRepository;
     private final CaseRepository caseRepository;
@@ -52,6 +52,8 @@ public class AttemptController {
     private final NotificationService notificationService;
     private final UserActivityService userActivityService;
     private final ApplicationEventPublisher eventPublisher;
+    private final boolean useInfiniteDeadlines;
+    private final long defaultDeadlineDays;
 
     public AttemptController(
             AttemptRepository attemptRepository,
@@ -64,7 +66,9 @@ public class AttemptController {
             AttemptStageService attemptStageService,
             NotificationService notificationService,
             UserActivityService userActivityService,
-            ApplicationEventPublisher eventPublisher
+            ApplicationEventPublisher eventPublisher,
+            @Value("${app.cases.use-infinite-deadlines:false}") boolean useInfiniteDeadlines,
+            @Value("${app.cases.default-deadline-days:14}") long defaultDeadlineDays
     ) {
         this.attemptRepository = attemptRepository;
         this.caseRepository = caseRepository;
@@ -77,6 +81,8 @@ public class AttemptController {
         this.notificationService = notificationService;
         this.userActivityService = userActivityService;
         this.eventPublisher = eventPublisher;
+        this.useInfiniteDeadlines = useInfiniteDeadlines;
+        this.defaultDeadlineDays = defaultDeadlineDays;
     }
 
     @Operation(summary = "Вход в кейс (Статус: OPENED)")
@@ -117,16 +123,17 @@ public class AttemptController {
         );
         if (activeAttempt.isPresent()) {
             Attempt existing = activeAttempt.get();
-            if (Instant.now().isBefore(existing.getDeadline())) {
+            if (useInfiniteDeadlines || Instant.now().isBefore(existing.getDeadline())) {
                 userActivityService.recordActivity(userId, false, false);
                 ReviewTicket existingTicket = ticketRepository.findByAttemptId(existing.getId()).orElse(null);
                 return ResponseEntity.ok(mapToResponse(existing, existingTicket));
             }
         }
 
-        Instant deadline = USE_INFINITE_DEADLINES
+        long effectiveMinutes = Math.max(targetCase.getTimeLimitMinutes(), defaultDeadlineDays * 1440L);
+        Instant deadline = useInfiniteDeadlines
                 ? Instant.now().plus(INFINITE_DEADLINE_DAYS, ChronoUnit.DAYS)
-                : Instant.now().plus(targetCase.getTimeLimitMinutes(), ChronoUnit.MINUTES);
+                : Instant.now().plus(effectiveMinutes, ChronoUnit.MINUTES);
 
         Attempt attempt = new Attempt(targetCase, user, deadline);
         attempt.setStatus(AttemptStatus.OPENED);
@@ -206,7 +213,7 @@ public class AttemptController {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Нельзя изменять решение после отправки на проверку");
         }
 
-        if (!USE_INFINITE_DEADLINES && Instant.now().isAfter(attempt.getDeadline())) {
+        if (!useInfiniteDeadlines && Instant.now().isAfter(attempt.getDeadline())) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Дедлайн истек");
         }
 
@@ -261,7 +268,7 @@ public class AttemptController {
         }
 
         Instant now = Instant.now();
-        if (!USE_INFINITE_DEADLINES && now.isAfter(attempt.getDeadline())) {
+        if (!useInfiniteDeadlines && now.isAfter(attempt.getDeadline())) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Дедлайн просрочен сервером");
         }
 

@@ -17,7 +17,7 @@ import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.atomic.AtomicInteger;
 
 @Component
-@Order(Ordered.HIGHEST_PRECEDENCE)
+@Order(Ordered.HIGHEST_PRECEDENCE + 10)
 public class RateLimitingFilter extends OncePerRequestFilter {
 
     private static final int MAX_REQUESTS_PER_MINUTE = 10;
@@ -53,7 +53,7 @@ public class RateLimitingFilter extends OncePerRequestFilter {
                 ipRequests.entrySet().removeIf(entry -> (currentTime - entry.getValue().windowStart) > ONE_MINUTE_MILLIS);
             }
 
-            String clientIp = getClientIp(request);
+            String clientIp = request.getRemoteAddr();
 
             ClientRequestInfo info = ipRequests.compute(clientIp, (ip, currentInfo) -> {
                 if (currentInfo == null || (currentTime - currentInfo.windowStart) > ONE_MINUTE_MILLIS) {
@@ -80,13 +80,5 @@ public class RateLimitingFilter extends OncePerRequestFilter {
         }
 
         filterChain.doFilter(request, response);
-    }
-
-    private String getClientIp(HttpServletRequest request) {
-        String xfHeader = request.getHeader("X-Forwarded-For");
-        if (xfHeader == null || xfHeader.isEmpty() || !xfHeader.contains(",")) {
-            return request.getRemoteAddr();
-        }
-        return xfHeader.split(",")[0].trim();
     }
 }

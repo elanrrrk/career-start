@@ -46,6 +46,20 @@
 }
 .subSection b { font-size: 12px; color: #d5c7ee; }
 .subSection small { font-size: 11px; color: #9c91ae; }
+.uploadLabel {
+  display: inline-flex; align-items: center; justify-content: center; gap: 6px;
+  padding: 8px 12px; border-radius: 8px; border: 1px dashed #5b3891;
+  background: rgba(109, 40, 217, .12); color: #ddd2f6; font-size: 12px; cursor: pointer;
+}
+.uploadLabel:hover { background: rgba(109, 40, 217, .22); }
+.uploadLabel input { display: none; }
+.materialItemRow {
+  display: flex; align-items: center; justify-content: space-between; gap: 8px;
+  padding: 5px 8px; border-radius: 6px; background: #120d1b;
+}
+.iconRemoveBtn {
+  border: 0; background: none; color: #fda4af; display: inline-flex; align-items: center; padding: 3px;
+}
 .statusBar { display: flex; align-items: center; gap: 10px; font-size: 12px; }
 .list { display: flex; flex-direction: column; gap: 8px; max-height: 620px; overflow-y: auto; }
 .listItem {
@@ -71,8 +85,9 @@
 .matRow { display: flex; flex-wrap: wrap; gap: 6px; }
 .matLink {
   display: inline-flex; align-items: center; gap: 5px; padding: 5px 9px; border-radius: 7px;
-  border: 1px solid #3b2b59; font-size: 11px; color: #e2d8f4;
+  border: 1px solid #3b2b59; background: #110c1b; font-size: 11px; color: #e2d8f4;
 }
+.matLink:hover { border-color: #8b5cf6; }
 .calcBox { padding: 8px 10px; border-radius: 8px; background: rgba(109, 40, 217, .12); font-size: 12px; }
 .calcBox b { display: block; margin-bottom: 3px; color: #d8b4fe; font-size: 11px; }
 .criteriaGrid { display: flex; flex-direction: column; gap: 8px; }

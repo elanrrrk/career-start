@@ -159,7 +159,7 @@ public class ExpertTicketController {
         ));
     }
 
-    @Operation(summary = "Взять заявку в работу (Статус: IN_PROGRESS)")
+    @Operation(summary = "Взять заявку в работу (атомарный переход QUEUED -> IN_PROGRESS)")
     @PostMapping("/{id}/claim")
     @Transactional
     public ResponseEntity<ReviewTicketResponse> claimTicket(@PathVariable UUID id, Authentication authentication) {
@@ -174,25 +174,33 @@ public class ExpertTicketController {
             throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Вы не можете проверять собственное решение");
         }
 
-        if (ticket.getStatus() != ExpertTicketStatus.QUEUED) {
-            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Заявку можно взять в работу только из статуса QUEUED");
+        if (ticket.getAttempt().getTargetCase().getAuthor().getId().equals(expertId)
+                && ticket.getAttempt().getUser().getId().equals(expertId)) {
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Вы не можете проверять собственное решение");
         }
 
-        ticket.setStatus(ExpertTicketStatus.IN_PROGRESS);
-        ticket.setAssignedExpert(expert);
-        ticketRepository.save(ticket);
+        int updatedRows = ticketRepository.claimTicketAtomically(id, expert, Instant.now());
+        if (updatedRows == 0) {
+            throw new ResponseStatusException(
+                    HttpStatus.CONFLICT,
+                    "Заявку уже взял в работу другой эксперт или она больше не находится в статусе QUEUED"
+            );
+        }
 
-        attemptStageService.recordStageTransition(ticket.getAttempt(), ticket.getAttempt().getStatus(), expertId);
+        ReviewTicket claimed = ticketRepository.findById(id)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Тикет не найден после обновления"));
+
+        attemptStageService.recordStageTransition(claimed.getAttempt(), claimed.getAttempt().getStatus(), expertId);
 
         eventPublisher.publishEvent(new AuditEvent(
                 expertId,
                 "CLAIM_TICKET",
                 "ReviewTicket",
-                ticket.getId().toString(),
+                claimed.getId().toString(),
                 "Эксперт взял заявку в работу"
         ));
 
-        return ResponseEntity.ok(mapToResponse(ticket));
+        return ResponseEntity.ok(mapToResponse(claimed));
     }
 
     @Operation(summary = "Вернуть заявку обратно в общую очередь (Статус: QUEUED)")

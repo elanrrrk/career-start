@@ -14,6 +14,7 @@ import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.servlet.http.HttpServletResponse;
 import jakarta.validation.Valid;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
@@ -47,6 +48,7 @@ public class AuthController {
     private final PasswordEncoder passwordEncoder;
     private final JwtService jwtService;
     private final ApplicationEventPublisher eventPublisher;
+    private final boolean cookieSecure;
 
     public AuthController(
             UserRepository userRepository,
@@ -56,7 +58,8 @@ public class AuthController {
             UserActivityService userActivityService,
             PasswordEncoder passwordEncoder,
             JwtService jwtService,
-            ApplicationEventPublisher eventPublisher
+            ApplicationEventPublisher eventPublisher,
+            @Value("${app.cookie.secure:false}") boolean cookieSecure
     ) {
         this.userRepository = userRepository;
         this.attemptRepository = attemptRepository;
@@ -66,6 +69,7 @@ public class AuthController {
         this.passwordEncoder = passwordEncoder;
         this.jwtService = jwtService;
         this.eventPublisher = eventPublisher;
+        this.cookieSecure = cookieSecure;
     }
 
     @Operation(summary = "Регистрация нового пользователя (всегда с ролью CLIENT)")
@@ -382,7 +386,7 @@ public class AuthController {
     private void setRefreshCookie(HttpServletResponse response, String refreshToken) {
         ResponseCookie cookie = ResponseCookie.from(REFRESH_COOKIE_NAME, refreshToken)
                 .httpOnly(true)
-                .secure(false)
+                .secure(cookieSecure)
                 .sameSite("Lax")
                 .path(REFRESH_COOKIE_PATH)
                 .maxAge(Duration.ofMillis(jwtService.getRefreshExpirationMs()))
@@ -393,7 +397,7 @@ public class AuthController {
     private void clearRefreshCookie(HttpServletResponse response) {
         ResponseCookie cookie = ResponseCookie.from(REFRESH_COOKIE_NAME, "")
                 .httpOnly(true)
-                .secure(false)
+                .secure(cookieSecure)
                 .sameSite("Lax")
                 .path(REFRESH_COOKIE_PATH)
                 .maxAge(0)

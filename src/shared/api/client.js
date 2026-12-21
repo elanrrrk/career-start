@@ -59,6 +59,7 @@ export async function refreshSession() {
 
 async function request(path, { method = "GET", body, headers, _retried = false, ...rest } = {}) {
   const token = getAccessToken();
+  const isFormData = typeof FormData !== "undefined" && body instanceof FormData;
   let response;
 
   try {
@@ -66,11 +67,11 @@ async function request(path, { method = "GET", body, headers, _retried = false, 
       method,
       credentials: "include",
       headers: {
-        ...(body !== undefined && { "Content-Type": "application/json" }),
+        ...(!isFormData && body !== undefined && { "Content-Type": "application/json" }),
         ...(token && { Authorization: `Bearer ${token}` }),
         ...headers,
       },
-      body: body !== undefined ? JSON.stringify(body) : undefined,
+      body: isFormData ? body : body !== undefined ? JSON.stringify(body) : undefined,
       ...rest,
     });
   } catch {
@@ -109,4 +110,5 @@ export const api = {
   put: (path, body, options) => request(path, { ...options, method: "PUT", body }),
   patch: (path, body, options) => request(path, { ...options, method: "PATCH", body }),
   delete: (path, options) => request(path, { ...options, method: "DELETE" }),
+  upload: (path, formData, options) => request(path, { ...options, method: "POST", body: formData }),
 };

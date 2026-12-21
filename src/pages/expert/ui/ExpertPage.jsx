@@ -4,6 +4,7 @@ import {
   Award,
   Check,
   Clock,
+  Download,
   ExternalLink,
   FileText,
   LoaderCircle,
@@ -12,6 +13,8 @@ import {
   RefreshCw,
   Send,
   Star,
+  Trash2,
+  Upload,
   Wallet,
 } from "lucide-react";
 import { api } from "@/shared/api";
@@ -31,6 +34,27 @@ const QUEUE_STATUSES = [
 
 const EMPTY_MATERIAL = { title: "", type: "DATASET", url: "", description: "" };
 const EMPTY_CRITERION = { title: "", maxPoints: 30, description: "" };
+
+function formatStoredFileName(keyOrUrl) {
+  if (!keyOrUrl) return "Файл";
+  if (keyOrUrl.startsWith("http://") || keyOrUrl.startsWith("https://")) {
+    return keyOrUrl;
+  }
+  const lastSegment = keyOrUrl.split("/").pop() || keyOrUrl;
+  const match = lastSegment.match(/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}-(.+)$/i);
+  return match ? match[1] : lastSegment;
+}
+
+function inferMaterialType(fileName) {
+  const lower = (fileName || "").toLowerCase();
+  if (lower.endsWith(".png") || lower.endsWith(".jpg") || lower.endsWith(".jpeg")) {
+    return "IMAGE";
+  }
+  if (lower.endsWith(".csv") || lower.endsWith(".xlsx")) {
+    return "DATASET";
+  }
+  return "DOCUMENT";
+}
 
 export function ExpertPage() {
   const user = useSessionStore((state) => state.user);
@@ -69,6 +93,7 @@ export function ExpertPage() {
   });
   const [materials, setMaterials] = useState([]);
   const [materialDraft, setMaterialDraft] = useState(EMPTY_MATERIAL);
+  const [uploadingMaterial, setUploadingMaterial] = useState(false);
   const [criteriaList, setCriteriaList] = useState([
     { title: "Точность расчетов", maxPoints: 40, description: "Корректность формул и цифр" },
     { title: "Продуктовые выводы", maxPoints: 60, description: "Глубина аргументации" },
@@ -114,6 +139,24 @@ export function ExpertPage() {
   useEffect(() => {
     loadWorkspace();
   }, [loadWorkspace]);
+
+  const handleOpenStoredFile = async (keyOrUrl) => {
+    if (!keyOrUrl) return;
+    setError("");
+    if (keyOrUrl.startsWith("http://") || keyOrUrl.startsWith("https://")) {
+      window.open(keyOrUrl, "_blank", "noopener,noreferrer");
+      return;
+    }
+
+    try {
+      const res = await api.get(`/files/download-url?key=${encodeURIComponent(keyOrUrl)}`);
+      if (res?.downloadUrl) {
+        window.open(res.downloadUrl, "_blank", "noopener,noreferrer");
+      }
+    } catch (err) {
+      setError(err.message || "Не удалось получить ссылку на скачивание файла");
+    }
+  };
 
   const openTicket = async (ticketId) => {
     setBusy(true);
@@ -235,10 +278,42 @@ export function ExpertPage() {
     }
   };
 
+  const handleUploadMaterialFile = async (e) => {
+    const file = e.target.files?.[0];
+    e.target.value = "";
+    if (!file) return;
+
+    setUploadingMaterial(true);
+    setError("");
+    try {
+      const formData = new FormData();
+      formData.append("file", file);
+      const uploaded = await api.upload("/files/upload?scope=CASE_MATERIAL", formData);
+
+      const newMat = {
+        title: materialDraft.title.trim() || uploaded.originalName,
+        type: inferMaterialType(uploaded.originalName),
+        url: uploaded.storageKey,
+        description: materialDraft.description.trim() || `${Math.max(1, Math.round(uploaded.sizeBytes / 1024))} КБ`,
+      };
+      setMaterials((prev) => [...prev, newMat]);
+      setMaterialDraft(EMPTY_MATERIAL);
+      showNotice(`Материал "${uploaded.originalName}" загружен в S3`);
+    } catch (err) {
+      setError(err.message || "Не удалось загрузить файл материала");
+    } finally {
+      setUploadingMaterial(false);
+    }
+  };
+
   const handleAddMaterial = () => {
     if (!materialDraft.title.trim() || !materialDraft.url.trim()) return;
     setMaterials((prev) => [...prev, { ...materialDraft }]);
     setMaterialDraft(EMPTY_MATERIAL);
+  };
+
+  const handleRemoveMaterial = (idx) => {
+    setMaterials((prev) => prev.filter((_, i) => i !== idx));
   };
 
   const handleAddCriterion = () => {
@@ -497,7 +572,7 @@ export function ExpertPage() {
                 <b>Материалы кейса ({materials.length})</b>
                 <div className={s.row2}>
                   <input
-                    placeholder="Название материала"
+                    placeholder="Название материала (необяз. при файле)"
                     value={materialDraft.title}
                     onChange={(e) => setMaterialDraft((v) => ({ ...v, title: e.target.value }))}
                   />
@@ -513,16 +588,31 @@ export function ExpertPage() {
                 </div>
                 <div className={s.row2}>
                   <input
-                    placeholder="URL материала"
+                    placeholder="URL материала (или загрузите файл ниже)"
                     value={materialDraft.url}
                     onChange={(e) => setMaterialDraft((v) => ({ ...v, url: e.target.value }))}
                   />
                   <button type="button" className={s.smallBtn} onClick={handleAddMaterial}>
-                    + Материал
+                    + По ссылке
                   </button>
                 </div>
+                <label className={s.uploadLabel}>
+                  {uploadingMaterial ? <LoaderCircle size={13} className={s.spin} /> : <Upload size={13} />}
+                  {uploadingMaterial ? "Загружаем в S3..." : "Загрузить файл материала (XLSX, CSV, PDF, PNG...)"}
+                  <input
+                    type="file"
+                    disabled={uploadingMaterial || busy}
+                    accept=".xlsx,.csv,.pdf,.png,.jpg,.jpeg,.docx,.pptx,.zip,.txt"
+                    onChange={handleUploadMaterialFile}
+                  />
+                </label>
                 {materials.map((m, i) => (
-                  <small key={i}>{m.type}: {m.title}</small>
+                  <div key={i} className={s.materialItemRow}>
+                    <small>{m.type}: {m.title}</small>
+                    <button type="button" className={s.iconRemoveBtn} onClick={() => handleRemoveMaterial(i)} aria-label="Удалить материал">
+                      <Trash2 size={12} />
+                    </button>
+                  </div>
                 ))}
               </div>
 
@@ -550,7 +640,9 @@ export function ExpertPage() {
                 ))}
               </div>
 
-              <button type="submit" className={s.primaryBtn} disabled={busy}>Создать кейс</button>
+              <button type="submit" className={s.primaryBtn} disabled={busy || uploadingMaterial}>
+                Создать кейс
+              </button>
             </form>
 
             <div className={s.card}>
@@ -645,7 +737,18 @@ export function ExpertPage() {
                       <h3>1. Решение от пользователя</h3>
                       <p className={s.answerText}>{selectedAttempt.answers}</p>
                       {(selectedAttempt.fileUrls ?? []).length > 0 && (
-                        <p className={s.filesLine}>Прикрепленные файлы: {selectedAttempt.fileUrls.join(", ")}</p>
+                        <div className={s.matRow}>
+                          {selectedAttempt.fileUrls.map((fileRef, idx) => (
+                            <button
+                              key={idx}
+                              type="button"
+                              className={s.matLink}
+                              onClick={() => handleOpenStoredFile(fileRef)}
+                            >
+                              <Download size={12} /> {formatStoredFileName(fileRef)}
+                            </button>
+                          ))}
+                        </div>
                       )}
                     </div>
                   )}
@@ -665,9 +768,14 @@ export function ExpertPage() {
                       {selectedCaseDetail.materials?.length > 0 && (
                         <div className={s.matRow}>
                           {selectedCaseDetail.materials.map((m, idx) => (
-                            <a key={idx} href={m.url} target="_blank" rel="noreferrer" className={s.matLink}>
+                            <button
+                              key={idx}
+                              type="button"
+                              className={s.matLink}
+                              onClick={() => handleOpenStoredFile(m.url)}
+                            >
                               <FileText size={12} /> {m.title} ({m.type}) <ExternalLink size={11} />
-                            </a>
+                            </button>
                           ))}
                         </div>
                       )}

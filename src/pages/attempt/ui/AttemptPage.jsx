@@ -1,12 +1,13 @@
-import { useCallback, useEffect, useState } from "react";
+import { Suspense, lazy, useCallback, useEffect, useState } from "react";
 import { Link, Navigate, useParams, useSearchParams } from "react-router";
 import {
   ArrowLeft,
-  CheckCircle2,
+  Check,
   Clock,
+  Database,
+  Download,
   ExternalLink,
   FileText,
-  FileUp,
   History,
   Layers,
   LoaderCircle,
@@ -14,32 +15,44 @@ import {
   RefreshCw,
   Send,
   Star,
+  Upload,
 } from "lucide-react";
 import { api } from "@/shared/api";
 import { ROUTES } from "@/shared/config/routes";
 import { useSessionStore } from "@/entities/session";
 import s from "./AttemptPage.module.css";
 
-const REVIEW_MODES = [
-  { value: "AI_ONLY", label: "Только ИИ-разбор (мгновенно)" },
-  { value: "EXPERT_ONLY", label: "Только проверка экспертом" },
-  { value: "AI_AND_EXPERT", label: "ИИ + профильный эксперт" },
-];
+const SqlSandbox = lazy(() =>
+  import("./SqlSandbox").then((module) => ({ default: module.SqlSandbox }))
+);
 
-const FORMAT_LABELS = {
-  STRUCTURED: "Структурированный (вычисления)",
-  SEMI_OPEN: "Полуоткрытый (вычисления + решения)",
-  OPEN: "Открытый (высокая неопределенность)",
+const STATUS_LABELS = {
+  OPENED: "Открыт",
+  SOLUTION_ATTACHED: "Черновик сохранен",
+  PENDING_AI_REVIEW: "На проверке ИИ",
+  AI_REVIEWED: "Проверено ИИ",
+  PENDING_EXPERT_REVIEW: "Ожидает эксперта",
+  EXPERT_REVIEW_RECEIVED: "Разбор получен",
+  QUESTION_ASKED: "Задан вопрос",
+  FOLLOW_UP_QUESTION_ASKED: "Доп. вопрос",
+  EXPERT_ANSWER_RECEIVED: "Получен ответ эксперта",
+  COMPLETED: "Завершен",
 };
 
-function parseCriteriaScores(raw) {
-  if (!raw) return [];
-  try {
-    const parsed = JSON.parse(raw);
-    return Array.isArray(parsed) ? parsed : [];
-  } catch {
-    return [];
+const FORMAT_LABELS = {
+  STRUCTURED: "Структурированный",
+  SEMI_OPEN: "Полуоткрытый",
+  OPEN: "Открытый",
+};
+
+function formatStoredFileName(keyOrUrl) {
+  if (!keyOrUrl) return "Файл";
+  if (keyOrUrl.startsWith("http://") || keyOrUrl.startsWith("https://")) {
+    return keyOrUrl;
   }
+  const lastSegment = keyOrUrl.split("/").pop() || keyOrUrl;
+  const match = lastSegment.match(/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}-(.+)$/i);
+  return match ? match[1] : lastSegment;
 }
 
 export function AttemptPage() {
@@ -48,18 +61,20 @@ export function AttemptPage() {
   const accessToken = useSessionStore((state) => state.accessToken);
   const isInitialized = useSessionStore((state) => state.isInitialized);
 
-  const tabParam = searchParams.get("tab");
-  const activeTab = tabParam === "chat" ? "chat" : tabParam === "stages" ? "stages" : "solution";
+  const initialTab = searchParams.get("tab") || "solution";
+  const [activeTab, setActiveTab] = useState(initialTab);
+  const [sandboxOpened, setSandboxOpened] = useState(initialTab === "sandbox");
 
   const [attempt, setAttempt] = useState(null);
-  const [caseInfo, setCaseInfo] = useState(null);
+  const [caseDetail, setCaseDetail] = useState(null);
   const [ticket, setTicket] = useState(null);
   const [stages, setStages] = useState([]);
 
   const [answersText, setAnswersText] = useState("");
   const [fileUrls, setFileUrls] = useState([]);
-  const [newFileLink, setNewFileLink] = useState("");
+  const [externalLink, setExternalLink] = useState("");
   const [reviewMode, setReviewMode] = useState("AI_AND_EXPERT");
+
   const [questionText, setQuestionText] = useState("");
   const [ratingScore, setRatingScore] = useState(5);
   const [ratingComment, setRatingComment] = useState("");
@@ -67,6 +82,7 @@ export function AttemptPage() {
 
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
+  const [uploading, setUploading] = useState(false);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
 
@@ -75,147 +91,197 @@ export function AttemptPage() {
     window.setTimeout(() => setNotice(""), 3200);
   };
 
-  const loadData = useCallback(async () => {
+  const switchTab = (nextTab) => {
+    if (nextTab === "sandbox") {
+      setSandboxOpened(true);
+    }
+    setActiveTab(nextTab);
+    setSearchParams((prev) => {
+      const next = new URLSearchParams(prev);
+      next.set("tab", nextTab);
+      return next;
+    }, { replace: true });
+  };
+
+  const loadAttemptWorkspace = useCallback(async () => {
     if (!accessToken || !id) return;
     setLoading(true);
     setError("");
     try {
       const attemptData = await api.get(`/attempts/${id}`);
       setAttempt(attemptData);
-      setAnswersText(attemptData.answers === "{}" ? "" : attemptData.answers ?? "");
-      setFileUrls(attemptData.fileUrls ?? []);
+      setAnswersText(attemptData.answers && attemptData.answers !== "{}" ? attemptData.answers : "");
+      setFileUrls(Array.isArray(attemptData.fileUrls) ? attemptData.fileUrls : []);
+      if (attemptData.reviewMode) {
+        setReviewMode(attemptData.reviewMode);
+      }
 
-      const [cData, tData, stagesData] = await Promise.all([
+      const [caseData, stagesData, ticketData] = await Promise.all([
         api.get(`/cases/${attemptData.caseId}`).catch(() => null),
+        api.get(`/attempts/${id}/stages`).catch(() => []),
         attemptData.ticketId
           ? api.get(`/attempts/${id}/ticket`).catch(() => null)
           : Promise.resolve(null),
-        api.get(`/attempts/${id}/stages`).catch(() => []),
       ]);
-      setCaseInfo(cData);
-      setTicket(tData);
+
+      setCaseDetail(caseData);
       setStages(Array.isArray(stagesData) ? stagesData : []);
+      setTicket(ticketData);
     } catch (err) {
-      setError(err.message || "Не удалось загрузить данные попытки");
+      setError(err.message || "Не удалось загрузить рабочую область кейса");
     } finally {
       setLoading(false);
     }
   }, [accessToken, id]);
 
   useEffect(() => {
-    loadData();
-  }, [loadData]);
+    loadAttemptWorkspace();
+  }, [loadAttemptWorkspace]);
 
-  const setTab = (tab) => {
-    if (tab === "solution") setSearchParams({});
-    else setSearchParams({ tab });
+  const handleFileUpload = async (e) => {
+    const file = e.target.files?.[0];
+    e.target.value = "";
+    if (!file || !attempt) return;
+
+    setUploading(true);
+    setError("");
+    try {
+      const formData = new FormData();
+      formData.append("file", file);
+      const uploaded = await api.upload(`/files/upload?attemptId=${attempt.id}&scope=ATTEMPT`, formData);
+
+      const nextFiles = Array.from(new Set([...fileUrls, uploaded.storageKey]));
+      setFileUrls(nextFiles);
+
+      const updated = await api.put(`/attempts/${attempt.id}/answers`, {
+        answers: answersText,
+        fileUrls: nextFiles,
+      });
+      setAttempt(updated);
+      showNotice(`Файл "${uploaded.originalName}" загружен в S3 и сохранен в попытке`);
+    } catch (err) {
+      setError(err.message || "Не удалось загрузить файл");
+    } finally {
+      setUploading(false);
+    }
   };
 
-  const canEditSolution =
-    attempt?.status === "OPENED" || attempt?.status === "SOLUTION_ATTACHED";
+  const handleAddExternalLink = async () => {
+    const trimmed = externalLink.trim();
+    if (!trimmed) return;
+    if (!trimmed.startsWith("http://") && !trimmed.startsWith("https://")) {
+      setError("Внешняя ссылка должна начинаться с http:// или https://");
+      return;
+    }
+    setError("");
+    const nextFiles = Array.from(new Set([...fileUrls, trimmed]));
+    setFileUrls(nextFiles);
+    setExternalLink("");
+
+    if (attempt && isEditable) {
+      try {
+        const updated = await api.put(`/attempts/${attempt.id}/answers`, {
+          answers: answersText,
+          fileUrls: nextFiles,
+        });
+        setAttempt(updated);
+        showNotice("Ссылка добавлена и сохранена");
+      } catch (err) {
+        setError(err.message || "Не удалось сохранить ссылку");
+      }
+    }
+  };
+
+  const handleRemoveFile = async (targetKey) => {
+    const nextFiles = fileUrls.filter((item) => item !== targetKey);
+    setFileUrls(nextFiles);
+    if (attempt && isEditable) {
+      try {
+        const updated = await api.put(`/attempts/${attempt.id}/answers`, {
+          answers: answersText,
+          fileUrls: nextFiles,
+        });
+        setAttempt(updated);
+      } catch (err) {
+        setError(err.message || "Не удалось обновить список файлов");
+      }
+    }
+  };
+
+  const handleOpenStoredFile = async (keyOrUrl) => {
+    if (!keyOrUrl) return;
+    setError("");
+    if (keyOrUrl.startsWith("http://") || keyOrUrl.startsWith("https://")) {
+      window.open(keyOrUrl, "_blank", "noopener,noreferrer");
+      return;
+    }
+
+    try {
+      const res = await api.get(`/files/download-url?key=${encodeURIComponent(keyOrUrl)}`);
+      if (res?.downloadUrl) {
+        window.open(res.downloadUrl, "_blank", "noopener,noreferrer");
+      }
+    } catch (err) {
+      setError(err.message || "Не удалось получить ссылку на скачивание файла");
+    }
+  };
 
   const handleSaveDraft = async () => {
+    if (!attempt) return;
     setBusy(true);
     setError("");
     try {
-      const updated = await api.put(`/attempts/${id}/answers`, {
+      const updated = await api.put(`/attempts/${attempt.id}/answers`, {
         answers: answersText,
         fileUrls,
       });
       setAttempt(updated);
       showNotice("Черновик решения сохранен");
     } catch (err) {
-      setError(err.message || "Ошибка сохранения черновика");
+      setError(err.message || "Не удалось сохранить черновик");
     } finally {
       setBusy(false);
     }
-  };
-
-  const handleUploadMeta = async (event) => {
-    const file = event.target.files?.[0];
-    if (!file) return;
-    setBusy(true);
-    setError("");
-    try {
-      const presigned = await api.post("/files/presigned-url", {
-        fileName: file.name,
-        mimeType: file.type || "application/octet-stream",
-        fileSize: file.size || 1,
-      });
-      const nextFiles = [...fileUrls, presigned.fileKey];
-      setFileUrls(nextFiles);
-      const updated = await api.put(`/attempts/${id}/answers`, {
-        answers: answersText,
-        fileUrls: nextFiles,
-      });
-      setAttempt(updated);
-      showNotice(`Файл ${file.name} прикреплен к попытке`);
-    } catch (err) {
-      setError(err.message || "Не удалось получить ссылку загрузки файла");
-    } finally {
-      setBusy(false);
-      event.target.value = "";
-    }
-  };
-
-  const handleAddLink = () => {
-    const trimmed = newFileLink.trim();
-    if (!trimmed) return;
-    setFileUrls((prev) => [...prev, trimmed]);
-    setNewFileLink("");
   };
 
   const handleSubmit = async () => {
+    if (!attempt) return;
     setBusy(true);
     setError("");
     try {
-      await api.put(`/attempts/${id}/answers`, {
+      await api.put(`/attempts/${attempt.id}/answers`, {
         answers: answersText,
         fileUrls,
       });
+
+      const idempotencyKey = typeof crypto !== "undefined" && crypto.randomUUID
+        ? crypto.randomUUID()
+        : `${attempt.id}-${Date.now()}`;
+
       const submitted = await api.post(
-        `/attempts/${id}/submit`,
+        `/attempts/${attempt.id}/submit`,
         { reviewMode },
-        { headers: { "Idempotency-Key": crypto.randomUUID() } }
+        { headers: { "Idempotency-Key": idempotencyKey } }
       );
       setAttempt(submitted);
-      await loadData();
       showNotice("Решение отправлено на проверку");
+      await loadAttemptWorkspace();
     } catch (err) {
-      setError(err.message || "Не удалось отправить решение");
-    } finally {
-      setBusy(false);
-    }
-  };
-
-  const handleSendQuestion = async (e) => {
-    e.preventDefault();
-    if (!questionText.trim()) return;
-    setBusy(true);
-    setError("");
-    try {
-      const updatedTicket = await api.post(`/attempts/${id}/questions`, {
-        message: questionText.trim(),
-      });
-      setTicket(updatedTicket);
-      setQuestionText("");
-      await loadData();
-      showNotice("Вопрос отправлен эксперту");
-    } catch (err) {
-      setError(err.message || "Не удалось отправить сообщение");
+      setError(err.message || "Не удалось отправить решение на проверку");
     } finally {
       setBusy(false);
     }
   };
 
   const handleComplete = async () => {
+    if (!attempt) return;
     setBusy(true);
     setError("");
     try {
-      const updated = await api.post(`/attempts/${id}/complete`);
+      const updated = await api.post(`/attempts/${attempt.id}/complete`);
       setAttempt(updated);
-      await loadData();
-      showNotice("Кейс переведен в статус COMPLETED");
+      showNotice("Кейс завершен");
+      await loadAttemptWorkspace();
     } catch (err) {
       setError(err.message || "Не удалось завершить кейс");
     } finally {
@@ -223,47 +289,92 @@ export function AttemptPage() {
     }
   };
 
-  const handleRateExpert = async (e) => {
+  const handleAskQuestion = async (e) => {
     e.preventDefault();
+    if (!attempt || !questionText.trim()) return;
     setBusy(true);
     setError("");
     try {
-      await api.post(`/attempts/${id}/rate-expert`, {
-        score: Number(ratingScore),
-        comment: ratingComment.trim() || null,
+      const updatedTicket = await api.post(`/attempts/${attempt.id}/questions`, {
+        message: questionText.trim(),
       });
-      setRatedSuccess(true);
-      showNotice("Оценка эксперта сохранена");
+      setTicket(updatedTicket);
+      setQuestionText("");
+      showNotice("Вопрос отправлен эксперту");
+      await loadAttemptWorkspace();
     } catch (err) {
-      setError(err.message || "Не удалось оценить эксперта");
+      setError(err.message || "Не удалось отправить вопрос");
     } finally {
       setBusy(false);
     }
   };
 
-  const criteriaScores = parseCriteriaScores(ticket?.criteriaScoresJson);
+  const handleRateExpert = async (e) => {
+    e.preventDefault();
+    if (!attempt) return;
+    setBusy(true);
+    setError("");
+    try {
+      await api.post(`/attempts/${attempt.id}/rate-expert`, {
+        score: Number(ratingScore),
+        comment: ratingComment.trim(),
+      });
+      setRatedSuccess(true);
+      showNotice("Спасибо! Оценка эксперта сохранена");
+    } catch (err) {
+      setError(err.message || "Не удалось отправить оценку эксперта");
+    } finally {
+      setBusy(false);
+    }
+  };
 
   if (!isInitialized) {
     return (
       <div className={s.page}>
         <div className={s.loading}>
-          <LoaderCircle size={18} className={s.spin} /> Загрузка сессии...
+          <LoaderCircle size={18} className={s.spin} /> Проверка сессии...
         </div>
       </div>
     );
   }
 
-  if (!accessToken) return <Navigate to={ROUTES.login} replace />;
+  if (!accessToken) {
+    return <Navigate to={ROUTES.login} replace />;
+  }
+
+  const isEditable =
+    attempt?.status === "OPENED" || attempt?.status === "SOLUTION_ATTACHED";
+
+  const handleInsertFromSandbox = (snippet) => {
+    if (!isEditable) {
+      setError("Нельзя изменять текст ответа после отправки на проверку");
+      return;
+    }
+    setAnswersText((prev) => (prev && prev.trim() ? `${prev.trimEnd()}\n\n${snippet}` : snippet));
+    showNotice("Фрагмент из SQL-песочницы добавлен в ответ");
+  };
+
+  let parsedCriteria = [];
+  if (ticket?.criteriaScoresJson) {
+    try {
+      const parsed = JSON.parse(ticket.criteriaScoresJson);
+      if (Array.isArray(parsed)) {
+        parsedCriteria = parsed;
+      }
+    } catch {
+      parsedCriteria = [];
+    }
+  }
 
   return (
     <div className={s.page}>
       <div className={s.container}>
         <div className={s.topBar}>
-          <Link to={ROUTES.profile} className={s.backLink}>
-            <ArrowLeft size={15} /> В личный кабинет
+          <Link to={ROUTES.cases} className={s.backLink}>
+            <ArrowLeft size={14} /> К каталогу кейсов
           </Link>
-          <button type="button" className={s.refreshBtn} onClick={loadData} disabled={busy || loading}>
-            <RefreshCw size={14} /> Обновить статус
+          <button type="button" className={s.refreshBtn} onClick={loadAttemptWorkspace} disabled={loading}>
+            <RefreshCw size={14} /> Обновить
           </button>
         </div>
 
@@ -273,78 +384,73 @@ export function AttemptPage() {
           </div>
         )}
         {notice && (
-          <div className={s.notice} role="status">
-            {notice}
+          <div className={s.notice}>
+            <Check size={14} /> {notice}
           </div>
         )}
 
-        {loading ? (
+        {loading && !attempt ? (
           <div className={s.loading}>
-            <LoaderCircle size={18} className={s.spin} /> Загружаем кейс и попытку...
+            <LoaderCircle size={18} className={s.spin} /> Загружаем попытку...
           </div>
         ) : !attempt ? (
-          <div className={s.emptyChat}>
-            Не удалось загрузить данные попытки.
-          </div>
+          <div className={s.error}>Попытка не найдена.</div>
         ) : (
           <>
-            <header className={s.caseHeader}>
+            <section className={s.caseHeader}>
               <div className={s.caseIntro}>
                 <div className={s.badgeLine}>
-                  <span className={s.category}>{caseInfo?.category || attempt.caseCategory}</span>
-                  {caseInfo?.difficulty && (
-                    <span className={`${s.diffBadge} ${s[`diff_${caseInfo.difficulty}`]}`}>
-                      {caseInfo.difficulty}
+                  <span className={s.category}>{attempt.caseCategory}</span>
+                  {caseDetail?.difficulty && (
+                    <span className={`${s.diffBadge} ${s[`diff_${caseDetail.difficulty}`]}`}>
+                      {caseDetail.difficulty}
                     </span>
                   )}
                 </div>
-                <h1>{caseInfo?.title || attempt.caseTitle}</h1>
-                <p className={s.caseDesc}>{caseInfo?.description || "Описание кейса"}</p>
+                <h1>{attempt.caseTitle}</h1>
+                {caseDetail?.description && <p className={s.caseDesc}>{caseDetail.description}</p>}
 
                 <div className={s.specLine}>
                   <span>
-                    <Clock size={13} /> Время: {caseInfo?.estimatedTimeRange || `${caseInfo?.timeLimitMinutes || 60} мин`}
+                    <Clock size={13} />{" "}
+                    {caseDetail?.estimatedTimeRange || `${caseDetail?.timeLimitMinutes ?? 120} мин`}
                   </span>
-                  {caseInfo?.answerFormat && (
+                  {caseDetail?.answerFormat && (
                     <span>
-                      <Layers size={13} /> Формат ответа: {FORMAT_LABELS[caseInfo.answerFormat] || caseInfo.answerFormat}
+                      <Layers size={13} /> {FORMAT_LABELS[caseDetail.answerFormat] || caseDetail.answerFormat}
                     </span>
                   )}
                 </div>
 
-                {caseInfo?.requiredSkills?.length > 0 && (
+                {(caseDetail?.requiredSkills?.length ?? 0) > 0 && (
                   <div className={s.skillsBlock}>
-                    <span className={s.subTitle}>Необходимые навыки и инструменты:</span>
+                    <span className={s.subTitle}>Необходимые навыки</span>
                     <div className={s.skillList}>
-                      {caseInfo.requiredSkills.map((sk) => (
-                        <span key={sk}>{sk}</span>
+                      {caseDetail.requiredSkills.map((skill) => (
+                        <span key={skill}>{skill}</span>
                       ))}
                     </div>
                   </div>
                 )}
 
-                {caseInfo?.materials?.length > 0 && (
+                {(caseDetail?.materials?.length ?? 0) > 0 && (
                   <div className={s.materialsBlock}>
-                    <span className={s.subTitle}>Материалы для работы:</span>
+                    <span className={s.subTitle}>Материалы и датасеты кейса</span>
                     <div className={s.materialList}>
-                      {caseInfo.materials.map((mat, idx) => (
-                        <a
-                          key={`${mat.title}-${idx}`}
-                          href={mat.url}
-                          target="_blank"
-                          rel="noreferrer"
+                      {caseDetail.materials.map((mat, idx) => (
+                        <button
+                          key={idx}
+                          type="button"
                           className={s.materialCard}
+                          onClick={() => handleOpenStoredFile(mat.url)}
                         >
-                          <FileText size={14} />
+                          <FileText size={15} />
                           <div>
-                            <b>{mat.title}</b>
-                            <small>
-                              {mat.type}
-                              {mat.description ? ` - ${mat.description}` : ""}
-                            </small>
+                            <b>{mat.title} ({mat.type})</b>
+                            {mat.description && <small>{mat.description}</small>}
                           </div>
-                          <ExternalLink size={13} />
-                        </a>
+                          <ExternalLink size={12} />
+                        </button>
                       ))}
                     </div>
                   </div>
@@ -354,82 +460,90 @@ export function AttemptPage() {
               <div className={s.metaBox}>
                 <div>
                   <span>Статус</span>
-                  <b>{attempt.status}</b>
+                  <b>{STATUS_LABELS[attempt.status] || attempt.status}</b>
                 </div>
                 <div>
-                  <span>Балл</span>
-                  <b>{attempt.score != null ? `${attempt.score}%` : "-"}</b>
+                  <span>Дедлайн</span>
+                  <b>{new Date(attempt.deadline).toLocaleDateString("ru-RU")}</b>
                 </div>
                 <div>
-                  <span>Режим</span>
-                  <b>{attempt.reviewMode || "Не выбран"}</b>
+                  <span>Итоговый балл</span>
+                  <b>{attempt.score != null ? `${attempt.score} / 100` : "-"}</b>
                 </div>
               </div>
-            </header>
+            </section>
 
-            <div className={s.tabs} role="tablist">
+            <div className={s.tabs}>
               <button
                 type="button"
-                role="tab"
-                aria-selected={activeTab === "solution"}
                 className={activeTab === "solution" ? s.tabActive : s.tab}
-                onClick={() => setTab("solution")}
+                onClick={() => switchTab("solution")}
               >
-                Решение и оценка
+                <FileText size={14} /> Решение и проверка
               </button>
               <button
                 type="button"
-                role="tab"
-                aria-selected={activeTab === "chat"}
+                className={activeTab === "sandbox" ? s.tabActive : s.tab}
+                onClick={() => switchTab("sandbox")}
+              >
+                <Database size={14} /> SQL-песочница
+              </button>
+              <button
+                type="button"
                 className={activeTab === "chat" ? s.tabActive : s.tab}
-                onClick={() => setTab("chat")}
+                onClick={() => switchTab("chat")}
               >
-                <MessageSquare size={14} /> Диалог с экспертом
-                {ticket ? ` (${ticket.messages?.length ?? 0})` : ""}
+                <MessageSquare size={14} /> Чат с экспертом
+                {ticket ? ` (${(ticket.messages ?? []).length})` : ""}
               </button>
               <button
                 type="button"
-                role="tab"
-                aria-selected={activeTab === "stages"}
                 className={activeTab === "stages" ? s.tabActive : s.tab}
-                onClick={() => setTab("stages")}
+                onClick={() => switchTab("stages")}
               >
                 <History size={14} /> Этапы ({stages.length})
               </button>
             </div>
 
-            {activeTab === "solution" ? (
-              <div className={s.panel}>
+            {activeTab === "solution" && (
+              <section className={s.panel}>
                 <label className={s.fieldLabel}>
-                  Текст решения
+                  <span>Текст решения, SQL-запросы, выводы и гипотезы</span>
                   <textarea
-                    rows={8}
+                    rows={10}
                     value={answersText}
+                    disabled={!isEditable}
                     onChange={(e) => setAnswersText(e.target.value)}
-                    disabled={!canEditSolution || busy}
-                    placeholder="Опишите расчеты, выводы, SQL/код или ссылку на репозиторий/ноутбук..."
+                    placeholder="Опишите ход анализа, приведите расчеты, SQL-запросы и рекомендации..."
                   />
                 </label>
 
                 <div className={s.filesBlock}>
                   <div className={s.filesHead}>
                     <span>Прикрепленные файлы и ссылки ({fileUrls.length})</span>
-                    {canEditSolution && (
+                    {isEditable && (
                       <label className={s.uploadBtn}>
-                        <FileUp size={14} /> Загрузить файл (PDF/ZIP/PNG/TXT)
-                        <input type="file" onChange={handleUploadMeta} disabled={busy} />
+                        {uploading ? <LoaderCircle size={14} className={s.spin} /> : <Upload size={14} />}
+                        {uploading ? "Загрузка в S3..." : "Загрузить файл (до 20 МБ)"}
+                        <input
+                          type="file"
+                          disabled={uploading || busy}
+                          accept=".pdf,.docx,.pptx,.zip,.png,.jpg,.jpeg,.txt,.csv,.xlsx"
+                          onChange={handleFileUpload}
+                        />
                       </label>
                     )}
                   </div>
 
-                  {canEditSolution && (
+                  {isEditable && (
                     <div className={s.linkAdder}>
                       <input
-                        value={newFileLink}
-                        onChange={(e) => setNewFileLink(e.target.value)}
-                        placeholder="Или вставьте URL (например, https://github.com/...)"
+                        type="url"
+                        value={externalLink}
+                        onChange={(e) => setExternalLink(e.target.value)}
+                        placeholder="Или добавьте внешнюю ссылку (https://...)"
                       />
-                      <button type="button" onClick={handleAddLink}>
+                      <button type="button" onClick={handleAddExternalLink}>
                         Добавить ссылку
                       </button>
                     </div>
@@ -437,64 +551,92 @@ export function AttemptPage() {
 
                   {fileUrls.length > 0 && (
                     <ul className={s.fileList}>
-                      {fileUrls.map((url, idx) => (
-                        <li key={`${url}-${idx}`}>
-                          <span>{url}</span>
-                          {canEditSolution && (
+                      {fileUrls.map((item) => (
+                        <li key={item}>
+                          <span>{formatStoredFileName(item)}</span>
+                          <div style={{ display: "flex", gap: "10px", alignItems: "center" }}>
                             <button
                               type="button"
-                              onClick={() => setFileUrls((prev) => prev.filter((_, i) => i !== idx))}
+                              style={{ color: "#c4b5fd", display: "inline-flex", alignItems: "center", gap: "4px" }}
+                              onClick={() => handleOpenStoredFile(item)}
                             >
-                              Удалить
+                              <Download size={12} /> Скачать
                             </button>
-                          )}
+                            {isEditable && (
+                              <button type="button" onClick={() => handleRemoveFile(item)}>
+                                Удалить
+                              </button>
+                            )}
+                          </div>
                         </li>
                       ))}
                     </ul>
                   )}
                 </div>
 
-                {canEditSolution && (
+                {isEditable ? (
                   <div className={s.submitBar}>
                     <select
                       value={reviewMode}
                       onChange={(e) => setReviewMode(e.target.value)}
                       aria-label="Режим проверки"
                     >
-                      {REVIEW_MODES.map((m) => (
-                        <option key={m.value} value={m.value}>
-                          {m.label}
-                        </option>
-                      ))}
+                      <option value="AI_ONLY">Быстрая проверка ИИ</option>
+                      <option value="EXPERT_ONLY">Проверка профильным экспертом</option>
+                      <option value="AI_AND_EXPERT">ИИ + профильный эксперт</option>
                     </select>
-                    <button type="button" className={s.secondaryBtn} onClick={handleSaveDraft} disabled={busy}>
+
+                    <button
+                      type="button"
+                      className={s.secondaryBtn}
+                      onClick={handleSaveDraft}
+                      disabled={busy || uploading}
+                    >
                       Сохранить черновик
                     </button>
-                    <button type="button" className={s.primaryBtn} onClick={handleSubmit} disabled={busy}>
-                      Отправить на проверку
+
+                    <button
+                      type="button"
+                      className={s.primaryBtn}
+                      onClick={handleSubmit}
+                      disabled={busy || uploading}
+                    >
+                      <Send size={14} /> Отправить на проверку
                     </button>
                   </div>
+                ) : (
+                  attempt.status !== "COMPLETED" && (
+                    <div className={s.submitBar}>
+                      <button
+                        type="button"
+                        className={s.completeBtn}
+                        onClick={handleComplete}
+                        disabled={busy}
+                      >
+                        <Check size={14} /> Завершить кейс
+                      </button>
+                    </div>
+                  )
                 )}
 
                 {attempt.aiFeedback && (
                   <div className={s.feedbackBox}>
-                    <h3>ИИ-разбор</h3>
+                    <h3>Заключение ИИ</h3>
                     <p>{attempt.aiFeedback}</p>
                   </div>
                 )}
 
-                {attempt.feedback && (
+                {(attempt.feedback || ticket?.expertFeedback) && (
                   <div className={s.feedbackBox}>
                     <h3>Разбор эксперта</h3>
-                    <p>{attempt.feedback}</p>
-                    {criteriaScores.length > 0 && (
+                    <p>{attempt.feedback || ticket?.expertFeedback}</p>
+
+                    {parsedCriteria.length > 0 && (
                       <div className={s.criteriaResultList}>
-                        {criteriaScores.map((cs, idx) => (
+                        {parsedCriteria.map((cr, idx) => (
                           <div key={idx} className={s.criteriaResultRow}>
-                            <span>{cs.title}</span>
-                            <b>
-                              {cs.points} / {cs.maxPoints}
-                            </b>
+                            <span>{cr.title}</span>
+                            <b>{cr.points} / {cr.maxPoints}</b>
                           </div>
                         ))}
                       </div>
@@ -502,35 +644,25 @@ export function AttemptPage() {
                   </div>
                 )}
 
-                {!canEditSolution && attempt.status !== "COMPLETED" && (
-                  <div className={s.completeBar}>
-                    <button type="button" className={s.completeBtn} onClick={handleComplete} disabled={busy}>
-                      <CheckCircle2 size={16} /> Завершить работу по кейсу (COMPLETED)
-                    </button>
-                  </div>
-                )}
-
                 {attempt.status === "COMPLETED" && ticket?.assignedExpertId && !ratedSuccess && (
                   <form className={s.ratingBox} onSubmit={handleRateExpert}>
-                    <h3>
-                      <Star size={16} /> Оцените работу эксперта
-                    </h3>
+                    <h3><Star size={15} /> Оцените работу эксперта</h3>
                     <div className={s.ratingRow}>
                       <select
                         value={ratingScore}
                         onChange={(e) => setRatingScore(e.target.value)}
-                        aria-label="Оценка от 1 до 5"
+                        aria-label="Оценка эксперта"
                       >
-                        {[5, 4, 3, 2, 1].map((n) => (
-                          <option key={n} value={n}>
-                            {n} звезд
-                          </option>
-                        ))}
+                        <option value={5}>5 звезд</option>
+                        <option value={4}>4 звезды</option>
+                        <option value={3}>3 звезды</option>
+                        <option value={2}>2 звезды</option>
+                        <option value={1}>1 звезда</option>
                       </select>
                       <input
                         value={ratingComment}
                         onChange={(e) => setRatingComment(e.target.value)}
-                        placeholder="Комментарий к проверке (необязательно)"
+                        placeholder="Короткий отзыв о качестве разбора (необязательно)"
                       />
                       <button type="submit" className={s.primaryBtn} disabled={busy}>
                         Отправить оценку
@@ -538,13 +670,36 @@ export function AttemptPage() {
                     </div>
                   </form>
                 )}
-              </div>
-            ) : activeTab === "chat" ? (
-              <div className={s.panel}>
+              </section>
+            )}
+
+            {sandboxOpened && (
+              <section
+                className={s.panel}
+                style={{ display: activeTab === "sandbox" ? "flex" : "none" }}
+              >
+                <Suspense
+                  fallback={
+                    <div className={s.loading}>
+                      <LoaderCircle size={18} className={s.spin} /> Загружаем SQL-песочницу...
+                    </div>
+                  }
+                >
+                  <SqlSandbox
+                    caseMaterials={caseDetail?.materials ?? []}
+                    canInsertToAnswer={isEditable}
+                    onInsertText={handleInsertFromSandbox}
+                  />
+                </Suspense>
+              </section>
+            )}
+
+            {activeTab === "chat" && (
+              <section className={s.panel}>
                 {!ticket ? (
-                  <div className={s.emptyChat}>
-                    Для этой попытки тикет с экспертом не создан (выбран режим только ИИ или решение еще не отправлено).
-                  </div>
+                  <p className={s.emptyChat}>
+                    Тикет проверки появится после отправки решения в режиме с экспертом.
+                  </p>
                 ) : (
                   <>
                     <div className={s.ticketMeta}>
@@ -552,74 +707,69 @@ export function AttemptPage() {
                       <span>Вопросов: {ticket.questionsCount} · Ответов: {ticket.answersCount}</span>
                     </div>
 
-                    {ticket.expertFeedback && (
-                      <div className={s.feedbackBox}>
-                        <h3>Первичный разбор эксперта</h3>
-                        <p>{ticket.expertFeedback}</p>
-                      </div>
-                    )}
-
                     <div className={s.chatList}>
-                      {(ticket.messages ?? []).length === 0 ? (
-                        <p className={s.emptyChat}>Сообщений пока нет. Вы можете задать вопрос эксперту ниже.</p>
-                      ) : (
-                        ticket.messages.map((msg) => (
-                          <div
-                            key={msg.id}
-                            className={msg.senderRole === "CLIENT" ? s.msgClient : s.msgExpert}
-                          >
-                            <div className={s.msgHead}>
-                              <b>{msg.senderRole === "CLIENT" ? "Вы" : "Эксперт"}</b>
-                              <small>{new Date(msg.createdAt).toLocaleString("ru-RU")}</small>
-                            </div>
-                            <p>{msg.message}</p>
+                      {ticket.expertFeedback && (
+                        <div className={s.msgExpert}>
+                          <div className={s.msgHead}>
+                            <b>Эксперт (первичный разбор)</b>
                           </div>
-                        ))
+                          <p>{ticket.expertFeedback}</p>
+                        </div>
                       )}
+
+                      {(ticket.messages ?? []).map((m) => (
+                        <div key={m.id} className={m.senderRole === "EXPERT" ? s.msgExpert : s.msgClient}>
+                          <div className={s.msgHead}>
+                            <b>{m.senderRole === "EXPERT" ? "Эксперт" : "Вы"}</b>
+                            <span>{new Date(m.createdAt).toLocaleString("ru-RU")}</span>
+                          </div>
+                          <p>{m.message}</p>
+                        </div>
+                      ))}
                     </div>
 
                     {ticket.status !== "COMPLETED" && (
-                      <form className={s.chatForm} onSubmit={handleSendQuestion}>
+                      <form className={s.chatForm} onSubmit={handleAskQuestion}>
                         <textarea
                           rows={3}
+                          required
                           value={questionText}
                           onChange={(e) => setQuestionText(e.target.value)}
-                          placeholder="Напишите вопрос или апелляцию эксперту..."
+                          placeholder="Задайте уточняющий вопрос или апелляцию эксперту..."
                         />
-                        <button type="submit" className={s.primaryBtn} disabled={busy || !questionText.trim()}>
-                          <Send size={14} /> Отправить вопрос
+                        <button type="submit" className={s.primaryBtn} disabled={busy}>
+                          <Send size={14} /> Задать вопрос
                         </button>
                       </form>
                     )}
                   </>
                 )}
-              </div>
-            ) : (
-              <div className={s.panel}>
-                <h3>Хронология этапов (SCD Type 2)</h3>
+              </section>
+            )}
+
+            {activeTab === "stages" && (
+              <section className={s.panel}>
                 {stages.length === 0 ? (
-                  <p className={s.emptyChat}>Записей переходов этапов пока нет.</p>
+                  <p className={s.emptyChat}>История переходов пока пуста.</p>
                 ) : (
                   <div className={s.stagesList}>
                     {stages.map((st) => (
                       <div key={st.id} className={s.stageItem}>
                         <div>
-                          <b>{st.stage}</b>
-                          <small>
-                            Эксперт: {st.expertId ? String(st.expertId).slice(0, 8) : "не назначен"}
-                          </small>
+                          <b>{STATUS_LABELS[st.stage] || st.stage}</b>
+                          <small>{st.expertId ? `expert_id: ${String(st.expertId).slice(0, 8)}` : "Без эксперта"}</small>
                         </div>
                         <div className={s.stageDates}>
-                          <span>С: {new Date(st.validFromDttm).toLocaleString("ru-RU")}</span>
+                          <span>с {new Date(st.validFromDttm).toLocaleString("ru-RU")}</span>
                           <span>
-                            По: {st.validToDttm ? new Date(st.validToDttm).toLocaleString("ru-RU") : "активен сейчас"}
+                            по {st.validToDttm ? new Date(st.validToDttm).toLocaleString("ru-RU") : "текущий момент"}
                           </span>
                         </div>
                       </div>
                     ))}
                   </div>
                 )}
-              </div>
+              </section>
             )}
           </>
         )}
