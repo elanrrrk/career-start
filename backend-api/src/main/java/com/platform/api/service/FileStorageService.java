@@ -6,7 +6,7 @@ import jakarta.annotation.PostConstruct;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
-import org.springframework.core.io.PathResource;
+import org.springframework.core.io.FileSystemResource;
 import org.springframework.core.io.Resource;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
@@ -338,7 +338,7 @@ public class FileStorageService {
 
         String fileName = filePath.getFileName().toString();
         MediaType mediaType = resolveMediaType(filePath, fileName);
-        return new LocalFileResource(new PathResource(filePath), mediaType, fileName);
+        return new LocalFileResource(new FileSystemResource(filePath), mediaType, fileName);
     }
 
     private boolean shouldAttemptS3() {

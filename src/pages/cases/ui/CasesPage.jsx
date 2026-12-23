@@ -1,6 +1,15 @@
 import { useEffect, useMemo, useState } from "react";
 import { Link, useNavigate, useSearchParams } from "react-router";
-import { ArrowRight, Clock, FileText, FolderKanban, Layers, LoaderCircle, Search } from "lucide-react";
+import {
+  ArrowRight,
+  Clock,
+  FileText,
+  FolderKanban,
+  Layers,
+  LoaderCircle,
+  Search,
+  X,
+} from "lucide-react";
 import { api } from "@/shared/api";
 import { ROUTES } from "@/shared/config/routes";
 import { useSessionStore } from "@/entities/session";
@@ -28,12 +37,15 @@ const FORMAT_LABELS = {
 
 export function CasesPage() {
   const navigate = useNavigate();
-  const [searchParams] = useSearchParams();
+  const [searchParams, setSearchParams] = useSearchParams();
   const user = useSessionStore((state) => state.user);
   const accessToken = useSessionStore((state) => state.accessToken);
 
+  const selectedSkill = (searchParams.get("skill") || "").trim();
+
   const [cases, setCases] = useState([]);
   const [categories, setCategories] = useState([]);
+  const [skillLabels, setSkillLabels] = useState({});
   const [attemptsByCase, setAttemptsByCase] = useState({});
   const [search, setSearch] = useState(() => searchParams.get("q") || "");
   const [selectedCategory, setSelectedCategory] = useState("ALL");
@@ -47,6 +59,27 @@ export function CasesPage() {
 
   useEffect(() => {
     let active = true;
+    Promise.resolve().then(() => {
+      if (!active) return;
+      api
+        .get("/roadmaps/product-analyst")
+        .then((rm) => {
+          if (!active || !Array.isArray(rm?.skills)) return;
+          const labels = {};
+          for (const sk of rm.skills) {
+            labels[sk.id] = sk.name;
+          }
+          setSkillLabels(labels);
+        })
+        .catch(() => {});
+    });
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  useEffect(() => {
+    let active = true;
 
     Promise.resolve().then(() => {
       if (!active) return;
@@ -57,11 +90,14 @@ export function CasesPage() {
       if (search.trim()) params.set("q", search.trim());
       if (selectedDifficulty !== "ALL") params.set("difficulty", selectedDifficulty);
       if (selectedFormat !== "ALL") params.set("answerFormat", selectedFormat);
+      if (selectedSkill) params.set("skill", selectedSkill);
 
       const requests = [
         api.get(`/cases?${params.toString()}`),
         api.get("/references/categories").catch(() => []),
-        accessToken ? api.get("/attempts?page=1&limit=100").catch(() => ({ items: [] })) : Promise.resolve({ items: [] }),
+        accessToken
+          ? api.get("/attempts?page=1&limit=100").catch(() => ({ items: [] }))
+          : Promise.resolve({ items: [] }),
       ];
 
       Promise.all(requests)
@@ -96,12 +132,27 @@ export function CasesPage() {
     return () => {
       active = false;
     };
-  }, [search, selectedDifficulty, selectedFormat, accessToken]);
+  }, [search, selectedDifficulty, selectedFormat, selectedSkill, accessToken]);
 
   const filteredCases = useMemo(() => {
     if (selectedCategory === "ALL") return cases;
     return cases.filter((c) => c.category === selectedCategory);
   }, [cases, selectedCategory]);
+
+  const updateSkillFilter = (nextSkill) => {
+    setSearchParams(
+      (prev) => {
+        const next = new URLSearchParams(prev);
+        if (nextSkill) {
+          next.set("skill", nextSkill);
+        } else {
+          next.delete("skill");
+        }
+        return next;
+      },
+      { replace: true }
+    );
+  };
 
   const handleStartCase = async (caseId) => {
     if (!accessToken) {
@@ -120,13 +171,17 @@ export function CasesPage() {
     }
   };
 
+  const activeSkillLabel = skillLabels[selectedSkill] || selectedSkill;
+
   return (
     <div className={s.page}>
       <div className={s.container}>
         <header className={s.header}>
           <div>
             <h1>Каталог кейсов</h1>
-            <p>Выберите кейс по уровню сложности и формату ответа, изучите материалы и прикрепите решение.</p>
+            <p>
+              Выберите кейс по уровню сложности, навыку или формату ответа, изучите материалы и прикрепите решение.
+            </p>
           </div>
           <div className={s.headerLinks}>
             <Link to={ROUTES.directions} className={s.backLink}>
@@ -179,6 +234,30 @@ export function CasesPage() {
             </select>
           </div>
 
+          {selectedSkill && (
+            <div className={s.activeSkillBar}>
+              <span>
+                Фильтр по навыку: <b>{activeSkillLabel}</b>
+              </span>
+              <div className={s.activeSkillActions}>
+                <Link
+                  to={`${ROUTES.directions}?skill=${encodeURIComponent(selectedSkill)}`}
+                  className={s.skillRoadmapLink}
+                >
+                  К навыку в роадмапе
+                </Link>
+                <button
+                  type="button"
+                  className={s.clearSkillBtn}
+                  onClick={() => updateSkillFilter("")}
+                  aria-label="Сбросить фильтр по навыку"
+                >
+                  <X size={13} /> Сбросить
+                </button>
+              </div>
+            </div>
+          )}
+
           <div className={s.categories}>
             <button
               type="button"
@@ -217,7 +296,9 @@ export function CasesPage() {
             {filteredCases.map((item) => {
               const existingAttempt = attemptsByCase[item.id];
               const isAuthor = user?.id && item.authorId === user.id;
-              const skills = item.requiredSkills?.length ? item.requiredSkills : item.tags ?? [];
+              const skills = item.requiredSkills?.length
+                ? item.requiredSkills
+                : item.tags ?? [];
               return (
                 <article key={item.id} className={s.card}>
                   <div className={s.cardTop}>
@@ -236,11 +317,13 @@ export function CasesPage() {
 
                   <div className={s.specs}>
                     <span>
-                      <Clock size={13} /> {item.estimatedTimeRange || `${item.timeLimitMinutes} мин`}
+                      <Clock size={13} />{" "}
+                      {item.estimatedTimeRange || `${item.timeLimitMinutes} мин`}
                     </span>
                     {item.answerFormat && (
                       <span>
-                        <Layers size={13} /> {FORMAT_LABELS[item.answerFormat] || item.answerFormat}
+                        <Layers size={13} />{" "}
+                        {FORMAT_LABELS[item.answerFormat] || item.answerFormat}
                       </span>
                     )}
                     {item.materials?.length > 0 && (
@@ -253,7 +336,14 @@ export function CasesPage() {
                   {skills.length > 0 && (
                     <div className={s.tags}>
                       {skills.map((skill) => (
-                        <span key={skill}>{skill}</span>
+                        <button
+                          key={skill}
+                          type="button"
+                          className={s.skillTagBtn}
+                          onClick={() => updateSkillFilter(skill)}
+                        >
+                          {skill}
+                        </button>
                       ))}
                     </div>
                   )}
@@ -266,7 +356,9 @@ export function CasesPage() {
                     ) : existingAttempt ? (
                       <Link to={ROUTES.attempt(existingAttempt.id)} className={s.continueBtn}>
                         <FolderKanban size={14} />
-                        {existingAttempt.status === "COMPLETED" ? "Смотреть решение" : "Продолжить"}
+                        {existingAttempt.status === "COMPLETED"
+                          ? "Смотреть решение"
+                          : "Продолжить"}
                       </Link>
                     ) : (
                       <button

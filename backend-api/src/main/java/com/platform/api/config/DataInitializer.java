@@ -132,15 +132,15 @@ public class DataInitializer implements CommandLineRunner {
                 title,
                 "Продукт: цифровой банк для малого бизнеса. За последние 2 квартала вырос отток активных ИП. Постройте модель прогнозирования оттока, оцените доверительные интервалы uplift-эффекта от программы лояльности и предложите экономически обоснованный порог таргетирования.",
                 "Финансовый аналитик",
-                List.of("ML", "Churn", "Unit-экономика", "CI"),
+                List.of("ML", "Churn", "Unit-экономика", "Causal Inference", "Uplift"),
                 480,
                 expert
         );
         c.setDifficulty(CaseDifficulty.HARD);
         c.setAnswerFormat(AnswerFormat.OPEN);
         c.setEstimatedTimeRange("> 6 часов");
-        c.setRequiredSkills(List.of("Глубокое продуктовое мышление", "ML", "CI (доверительные интервалы)", "Статистика сложная"));
-        c.setRecommendedCompetencies(List.of("Глубокое продуктовое мышление", "ML", "CI (доверительные интервалы)", "Статистика сложная"));
+        c.setRequiredSkills(List.of("Глубокое продуктовое мышление", "ML", "Causal Inference (CI)", "Доверительные интервалы", "Статистика сложная"));
+        c.setRecommendedCompetencies(List.of("Глубокое продуктовое мышление", "ML", "Causal Inference (CI)", "Доверительные интервалы", "Статистика сложная"));
         c.setMaterials(List.of(
                 new CaseMaterial("Транзакционная история клиентов (Parquet/CSV)", "DATASET", "https://storage.platform.local/datasets/fintech_churn.csv", "12 месяцев истории транзакций и тарифов"),
                 new CaseMaterial("Финансовая модель стоимости удержания", "DOCUMENT", "https://storage.platform.local/docs/retention_unit_econ.pdf", "CAC, LTV и маржинальность по сегментам")

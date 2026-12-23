@@ -14,9 +14,14 @@ import com.platform.api.entity.User;
 import com.platform.api.event.AuditEvent;
 import com.platform.api.repository.CaseRepository;
 import com.platform.api.repository.UserRepository;
+import com.platform.api.service.RoadmapService;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
+import jakarta.persistence.criteria.Join;
+import jakarta.persistence.criteria.JoinType;
 import jakarta.persistence.criteria.Predicate;
+import jakarta.persistence.criteria.Root;
+import jakarta.persistence.criteria.Subquery;
 import jakarta.validation.Valid;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.data.domain.Page;
@@ -35,6 +40,7 @@ import org.springframework.web.server.ResponseStatusException;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Locale;
 import java.util.Objects;
 import java.util.Set;
 import java.util.UUID;
@@ -50,19 +56,22 @@ public class CaseController {
 
     private final CaseRepository caseRepository;
     private final UserRepository userRepository;
+    private final RoadmapService roadmapService;
     private final ApplicationEventPublisher eventPublisher;
 
     public CaseController(
             CaseRepository caseRepository,
             UserRepository userRepository,
+            RoadmapService roadmapService,
             ApplicationEventPublisher eventPublisher
     ) {
         this.caseRepository = caseRepository;
         this.userRepository = userRepository;
+        this.roadmapService = roadmapService;
         this.eventPublisher = eventPublisher;
     }
 
-    @Operation(summary = "Получить каталог кейсов с пагинацией, поиском и фильтрацией")
+    @Operation(summary = "Получить каталог кейсов с пагинацией, поиском и фильтрацией (включая фильтр по навыку)")
     @GetMapping
     @Transactional(readOnly = true)
     public ResponseEntity<PageResponse<CaseResponse>> getCases(
@@ -71,26 +80,29 @@ public class CaseController {
         @RequestParam(defaultValue = "createdAt") String sort,
         @RequestParam(required = false) String q,
         @RequestParam(required = false) CaseDifficulty difficulty,
-        @RequestParam(required = false) AnswerFormat answerFormat
+        @RequestParam(required = false) AnswerFormat answerFormat,
+        @RequestParam(required = false) String skill
     ) {
         if (!ALLOWED_SORT_FIELDS.contains(sort)) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Недопустимое поле сортировки: " + sort);
         }
 
-        int pageIndex = Math.max(0, page - 1);
+        int safePage = Math.max(1, page);
+        int pageIndex = safePage - 1;
         int safeLimit = Math.min(Math.max(1, limit), 100);
-        Pageable pageable = PageRequest.of(pageIndex, safeLimit, Sort.by(sort).descending());
+        Sort sortSpec = Sort.by(sort).descending();
 
         boolean isStaff = isStaffUser();
         boolean hasQuery = (q != null && !q.trim().isBlank());
+        boolean hasSkill = (skill != null && !skill.trim().isBlank());
 
-        Specification<Case> spec = (root, query, cb) -> {
+        Specification<Case> baseSpec = (root, query, cb) -> {
             List<Predicate> predicates = new ArrayList<>();
             if (!isStaff) {
                 predicates.add(cb.isTrue(root.get("isPublished")));
             }
             if (hasQuery) {
-                String pattern = "%" + q.trim().toLowerCase() + "%";
+                String pattern = "%" + q.trim().toLowerCase(Locale.ROOT) + "%";
                 predicates.add(cb.or(
                     cb.like(cb.lower(root.get("title")), pattern),
                     cb.like(cb.lower(root.get("category")), pattern)
@@ -105,13 +117,52 @@ public class CaseController {
             return cb.and(predicates.toArray(new Predicate[0]));
         };
 
-        Page<Case> casePage = caseRepository.findAll(spec, pageable);
+        if (hasSkill) {
+            var roadmapSkillOpt = roadmapService.findSkill(skill);
+            if (roadmapSkillOpt.isPresent()) {
+                var skillDef = roadmapSkillOpt.get();
+                List<Case> matched = caseRepository.findAll(baseSpec, sortSpec).stream()
+                        .filter(c -> roadmapService.matchesCase(skillDef, c))
+                        .toList();
+
+                int total = matched.size();
+                int fromIndex = Math.min(pageIndex * safeLimit, total);
+                int toIndex = Math.min(fromIndex + safeLimit, total);
+                var items = matched.subList(fromIndex, toIndex).stream()
+                        .map(c -> mapToResponse(c, isStaff))
+                        .toList();
+
+                return ResponseEntity.ok(new PageResponse<>(items, total, safePage, safeLimit));
+            }
+
+            String skillPattern = "%" + skill.trim().toLowerCase(Locale.ROOT) + "%";
+            baseSpec = baseSpec.and((root, query, cb) -> {
+                Subquery<UUID> skillSubquery = query.subquery(UUID.class);
+                Root<Case> subRoot = skillSubquery.from(Case.class);
+                Join<Case, String> reqJoin = subRoot.join("requiredSkills", JoinType.LEFT);
+                Join<Case, String> tagJoin = subRoot.join("tags", JoinType.LEFT);
+                Join<Case, String> compJoin = subRoot.join("recommendedCompetencies", JoinType.LEFT);
+
+                skillSubquery.select(subRoot.get("id")).where(
+                        cb.equal(subRoot.get("id"), root.get("id")),
+                        cb.or(
+                                cb.like(cb.lower(reqJoin), skillPattern),
+                                cb.like(cb.lower(tagJoin), skillPattern),
+                                cb.like(cb.lower(compJoin), skillPattern)
+                        )
+                );
+                return cb.exists(skillSubquery);
+            });
+        }
+
+        Pageable pageable = PageRequest.of(pageIndex, safeLimit, sortSpec);
+        Page<Case> casePage = caseRepository.findAll(baseSpec, pageable);
         var items = casePage.getContent().stream().map(c -> mapToResponse(c, isStaff)).toList();
 
         return ResponseEntity.ok(new PageResponse<>(
             items,
             casePage.getTotalElements(),
-            page,
+            safePage,
             safeLimit
         ));
     }

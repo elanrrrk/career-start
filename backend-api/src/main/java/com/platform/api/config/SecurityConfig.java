@@ -70,6 +70,7 @@ public class SecurityConfig {
                     "/api/v1/api-docs/**"
                 ).permitAll()
                 .requestMatchers(HttpMethod.GET, "/api/v1/cases", "/api/v1/cases/**").permitAll()
+                .requestMatchers(HttpMethod.GET, "/api/v1/roadmaps", "/api/v1/roadmaps/**").permitAll()
                 .requestMatchers(HttpMethod.GET, "/api/v1/references/**").permitAll()
                 .requestMatchers(HttpMethod.GET, "/api/v1/files/local").permitAll()
                 .anyRequest().authenticated()
